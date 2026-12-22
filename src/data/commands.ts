@@ -1,6 +1,6 @@
 import { db, newId, perform, type Actor, type Fields, type Work } from './db'
 import { AppError } from '../domain/errors'
-import { defaultAssumptions, defaultLines } from '../domain/budget'
+import { defaultAssumptions, defaultLines, resizedLines } from '../domain/budget'
 import { today } from '../domain/dates'
 import { firstNegativeDate, liveBirds, saleableEggs } from '../domain/flock'
 import { invoiceTotal, lineTotal, saleBalance, paidAmount } from '../domain/finance'
@@ -442,6 +442,10 @@ export const saveBudget = (a: Actor, id: string, changes: Partial<Fields<'budget
   const before = await db.budget_versions.get(id)
   if (!before) throw new AppError('not_found')
   w.update('budget_versions', before, changes)
+  if (changes.assumptions) {
+    const lines = (await db.budget_line_items.where('farm_id').equals(a.farmId).toArray()).filter((l) => l.budget_id === id)
+    for (const r of resizedLines(before.assumptions, changes.assumptions, lines)) w.update('budget_line_items', r.line, { quantity_milli: r.quantity_milli })
+  }
 })
 export const saveBudgetLine = (a: Actor, id: string | null, f: Fields<'budget_line_items'>) => perform(a, 'edit_budget', async (w) => {
   if (!id) return void w.insert('budget_line_items', f)

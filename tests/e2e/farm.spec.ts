@@ -1,0 +1,97 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { arrive, createFarm, logDeaths, offlineReady, open } from './helpers'
+
+test('set up, record, restart offline, report (tests 1, 2, 7, 8, 11, 20)', async ({ page, context }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Set up my farm' }).click()
+  await page.getByLabel('Farm name').fill('Kati Farm')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Broiler').fill('1200')
+  await page.reload()
+  await expect(page.getByLabel('Broiler')).toHaveValue('1200')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Create farm' }).click()
+  await expect(page.locator('.house')).toHaveCount(4)
+
+  await arrive(page, 'Layers house', 990)
+  await expect(page.locator('.stat dd').first()).toHaveText('990')
+
+  // Too many deaths is refused with the available number.
+  await page.getByRole('link', { name: 'Record today' }).click()
+  await page.getByLabel('Deaths', { exact: true }).fill('991')
+  await page.getByRole('button', { name: 'Check and save' }).click()
+  await expect(page.getByRole('alert')).toContainText('only 990')
+  await page.goto('/#/')
+
+  await offlineReady(page)
+  await context.setOffline(true)
+  await page.reload()
+  await logDeaths(page, 3, 700)
+  await page.goto('/#/')
+  await page.reload()
+  await expect(page.getByRole('link', { name: /Layers house/ }).locator('.n')).toHaveText('987')
+  await expect(page.getByRole('link', { name: 'Offline' }).or(page.locator('.pill', { hasText: 'Offline' }))).toBeVisible()
+
+  // Reports and both exports work offline too.
+  await page.goto('/#/reports')
+  const row = page.getByRole('row', { name: /LAY-/ })
+  await expect(row).toContainText('987')
+  for (const [button, magic] of [['Download PDF', '%PDF'], ['Download Excel', 'PK']] as const) {
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()])
+    expect(readFileSync(await file.path()).subarray(0, magic.length).toString()).toBe(magic)
+  }
+})
+
+test('sale, receipt, part payment, correction (test 16)', async ({ page }) => {
+  await open(page)
+  await createFarm(page, 'Sales Farm')
+  await arrive(page, 'Layers house', 500)
+  await logDeaths(page, 0, 300)
+  await page.goto('/#/sale/new')
+  await page.getByLabel('Quantity (tray)').fill('5')
+  await page.getByLabel('Unit price (TZS)').fill('9000')
+  await page.getByLabel('Paid now (TZS)').fill('20000')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Choose a buyer')
+  await page.getByRole('button', { name: 'Add buyer' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('Beach Hotel')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('.receipt')).toContainText('Balance: TZS 25,000')
+  await page.goto('/#/stock')
+  await expect(page.getByRole('link', { name: /^Eggs/ })).toContainText('150')
+  await page.goto('/#/sales')
+  await page.getByRole('link', { name: /Beach Hotel/ }).click()
+  await page.getByRole('button', { name: 'Cancel this sale' }).click()
+  await page.getByRole('dialog').getByLabel('Reason').fill('Wrong buyer')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel this sale' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goto('/#/stock')
+  await expect(page.getByRole('link', { name: /^Eggs/ })).toContainText('300')
+})
+
+test('budget: edit a line, see totals and price status change (tests 3, 4, 5)', async ({ page }) => {
+  await open(page)
+  await createFarm(page, 'Budget Farm')
+  await page.goto('/#/budget/land')
+  await page.getByRole('button', { name: /Fence and gate/ }).click()
+  await page.getByLabel('Unit price (TZS)').fill('1500000')
+  await page.getByLabel('How sure is this price?').selectOption('verified_quote')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('alert')).toContainText('needs a source and a date')
+  await page.getByLabel(/Source/).fill('Local fence supplier')
+  await page.getByLabel('Quote date').fill('2026-01-15')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('button', { name: /Fence and gate/ })).toContainText('Supplier quote')
+  await expect(page.getByRole('button', { name: /Drainage/ })).toContainText('Price missing')
+  await page.goto('/#/budget')
+  await expect(page.getByText('Total funding needed').first().locator('..')).toContainText('1,650,000') // + 10% contingency
+  await page.goto('/#/budget/plan')
+  await page.getByRole('button', { name: 'Edit' }).nth(2).click()
+  await page.getByLabel('Birds planned').fill('2000')
+  await page.getByRole('button', { name: 'Save' }).last().click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goto('/#/budget/housing')
+  await expect(page.getByRole('button', { name: /Roof and gutters, Broiler/ })).toContainText('220 m²')
+})

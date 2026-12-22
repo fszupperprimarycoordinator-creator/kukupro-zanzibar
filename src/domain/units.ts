@@ -33,11 +33,12 @@ export function parseNumber(text: string): number | null {
 export function formatTzs(amount: number): string {
   return `TZS ${formatInt(amount)}`
 }
+const minus = (s: string) => (s === '-0' ? '0' : s.replace('-', '−'))
 export function formatInt(n: number): string {
-  return Math.round(n).toLocaleString('en-US')
+  return minus((Math.round(n) || 0).toLocaleString('en-US'))
 }
 export function formatQty(milli: number, maxDecimals = 2): string {
-  return fromMilli(milli).toLocaleString('en-US', { maximumFractionDigits: maxDecimals })
+  return minus(fromMilli(milli).toLocaleString('en-US', { maximumFractionDigits: maxDecimals }))
 }
 export function formatPercent(value: number | null, decimals = 1): string {
   return value === null ? '-' : `${value.toFixed(decimals)}%`

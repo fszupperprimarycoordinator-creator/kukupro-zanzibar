@@ -5,7 +5,7 @@ import { firstNegativeDate, henDayPercent, liveBirds, mortality, netEggs } from 
 import { averageUnitCost, daysOfStock, stockOnHand } from '../../src/domain/inventory'
 import { cashFlow, invoiceTotal, lineTotal, profitAndLoss, type FinanceData } from '../../src/domain/finance'
 import { parseNumber, priceOf, toMilli } from '../../src/domain/units'
-import { applyWhatIf, chickOrder, computeBudget, defaultAssumptions, defaultLines, floorArea, forecastGroup, NO_CHANGE, SCENARIOS, type LineLike } from '../../src/domain/budget'
+import { applyWhatIf, chickOrder, computeBudget, defaultAssumptions, defaultLines, floorArea, forecastGroup, NO_CHANGE, resizedLines, SCENARIOS, type LineLike } from '../../src/domain/budget'
 import type { EggLog, Expense, InventoryItem, Payment, Sale, SaleItem, StockMovement } from '../../src/domain/schemas'
 
 const meta = { farm_id: 'f', created_at: '', updated_at: '', created_by: 'u', updated_by: 'u', version: 0 }
@@ -136,7 +136,7 @@ describe('budget', () => {
     b.feed_phases = [{ name: 'All', from_day: 0, to_day: 1000, g_per_bird_day: 100, price_per_kg_tzs: 1_000 }]
     return a
   }
-  const l = (cost_type: LineLike['cost_type'], price: number, x: Partial<LineLike> = {}): LineLike => ({ section: 'land', label_key: null, cost_type, quantity_milli: 1000, unit_price_tzs: price, active: true, confidence: 'user_entered', ...x })
+  const l = (cost_type: LineLike['cost_type'], price: number, x: Partial<LineLike> = {}): LineLike => ({ section: 'land', label_key: null, production_group: null, cost_type, quantity_milli: 1000, unit_price_tzs: price, active: true, confidence: 'user_entered', ...x })
 
   it('order and floor area formulas', () => {
     expect(chickOrder({ birds: 1000, extra_pct: 3 })).toBe(1030)
@@ -182,6 +182,16 @@ describe('budget', () => {
     const [low, high] = [computeBudget(a, [], '2026-01-01', SCENARIOS.low), computeBudget(a, [], '2026-01-01', SCENARIOS.high)]
     expect(low.yearOperatingResult).toBeLessThan(base.yearOperatingResult)
     expect(high.yearOperatingResult).toBeGreaterThan(base.yearOperatingResult)
+  })
+  it('resizes calculated quantities with the flock but keeps typed ones', () => {
+    const before = priced(), after = priced()
+    after.groups.broiler.birds = 2000
+    const lines = defaultLines(before).map((x) => (x.label_key === 'equip_feeders' ? { ...x, quantity_milli: 7000 } : x))
+    const changed = Object.fromEntries(resizedLines(before, after, lines).map((r) => [r.line.label_key, r.quantity_milli]))
+    expect(changed.house_roof).toBe(220_000)
+    expect(changed.equip_feeders).toBeUndefined()
+    const line = l('capital', 100, { production_group: 'broiler' })
+    expect(computeBudget(before, [line], '2026-01-01', { ...NO_CHANGE, birds: 100 }).capital).toBe(200)
   })
   it('flags ages with no feed phase', () => {
     const a = priced()

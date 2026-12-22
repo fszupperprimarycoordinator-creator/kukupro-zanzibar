@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icon.svg'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], maximumFileSizeToCacheInBytes: 3_000_000 },
+      workbox: { globIgnores: ['**/html2canvas*', '**/purify*'], globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], maximumFileSizeToCacheInBytes: 3_000_000 },
       manifest: {
         name: 'KukuPro Zanzibar', short_name: 'KukuPro', description: 'Poultry farm records that work offline',
         lang: 'sw', start_url: './', scope: './', display: 'standalone', background_color: '#f6f1e6', theme_color: '#0b4a5c',

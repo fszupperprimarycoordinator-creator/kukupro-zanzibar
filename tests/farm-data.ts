@@ -1,0 +1,9 @@
+import { db } from '../src/data/db'
+import type { FarmData } from '../src/reports/build'
+/** Everything the reports read, for one farm on the current test device. */
+export async function loadFarm(farmId: string): Promise<FarmData> {
+  const of = (name: string) => db.table(name).where('farm_id').equals(farmId).toArray()
+  const [houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines] = await Promise.all(
+    ['houses', 'flock_batches', 'daily_flock_logs', 'bird_movements', 'egg_production_logs', 'inventory_items', 'inventory_movements', 'buyers', 'sales', 'sale_items', 'expenses', 'payments', 'budget_versions', 'budget_line_items'].map(of))
+  return { farm: (await db.farms.get(farmId))!, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, pendingChanges: await db.ops.where('farm_id').equals(farmId).count() } as FarmData
+}

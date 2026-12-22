@@ -1,0 +1,77 @@
+import { db, newId } from './db'
+import * as c from './commands'
+import { labelsFor } from './labels'
+import { addDays, today } from '../domain/dates'
+import { toMilli } from '../domain/units'
+import { GROUPS } from '../domain/schemas'
+import type { Translate } from '../i18n'
+
+/**
+ * A FICTIONAL farm for trying the app. Every name, price and count is invented.
+ * It goes through the same commands as real data, is flagged is_demo, is
+ * labelled on every screen and export, and can never be uploaded.
+ */
+// One transaction: the farm appears complete or not at all.
+export const createDemoFarm = (userId: string, t: Translate): Promise<string> => db.transaction('rw', db.tables, () => build(userId, t))
+
+async function build(userId: string, t: Translate): Promise<string> {
+  const now = today()
+  const labels = labelsFor(t)
+  const farmId = await c.createFarm(userId, {
+    name: 'Demo: Shamba la Mfano', island: 'unguja', district: 'Demo', tenure: 'lease', area_m2: 6000, construction_standard: 'standard', production_system: 'semi_intensive',
+    water_available: true, electricity_available: true, planned_start: addDays(now, -200), birds: { chotara: 1000, kienyeji: 1000, broiler: 1000, layers: 1000 }, ...labels,
+  }, { demo: true })
+  const actor = { userId, farmId }
+  const of = <T,>(rows: T[], find: (r: T) => boolean) => rows.find(find)!
+  const batches = await db.flock_batches.where('farm_id').equals(farmId).toArray()
+  const items = await db.inventory_items.where('farm_id').equals(farmId).toArray()
+  const batch = (g: string) => of(batches, (b) => b.production_group === g)
+  const feed = labels.labels.feeds.map((n) => of(items, (i) => i.name === n))
+
+  const arrivals = { layers: 170, chotara: 75, broiler: 24 } as const
+  for (const [g, days] of Object.entries(arrivals)) {
+    await c.recordArrival(actor, { batchId: batch(g).id, date: addDays(now, -days), received: { layers: 990, chotara: 1000, broiler: 1010 }[g as 'layers'], hatchDate: addDays(now, -days), chickCost: 2_000_000, transportCost: 100_000, paid: true, method: 'mobile_money' })
+  }
+  const buy = (n: number, bags: number, price: number, days: number) => c.recordStock(actor, { itemId: feed[n]!.id, kind: 'purchase', quantityMilli: toMilli(bags * 50), entered: String(bags), unit: labels.labels.bag, date: addDays(now, -days), batchId: null, cost: bags * price, supplier: 'Demo supplier (fictional)', paid: true, method: 'cash', lot: '', expiryDate: null, notes: '' })
+  await buy(1, 60, 60_000, 15)
+  await buy(2, 40, 58_000, 15)
+
+  // Two weeks of rounds, with a fixed pattern so the demo is the same every time.
+  for (let ago = 14; ago >= 1; ago--) {
+    const date = addDays(now, -ago)
+    const round = (g: string, deaths: number, item: number, kg: number, eggs: number | null) => c.saveDailyLog(actor, {
+      id: newId(), batchId: batch(g).id, date, deaths, suspectedCause: '', culls: 0, feeds: [{ itemId: feed[item]!.id, quantityMilli: toMilli(kg), entered: String(kg), unit: 'kg' }],
+      water: 'ok', waterLitres: null, eggs: eggs === null ? null : { total: eggs, cracked: 6 + (ago % 4), dirty: 5, rejected: ago % 3 }, observations: '', healthNote: '',
+    })
+    await round('layers', ago % 5 === 0 ? 1 : 0, 2, 112, 690 + ((ago * 37) % 45))
+    await round('chotara', ago % 4 === 0 ? 1 : 0, 1, 74, null)
+    await round('broiler', ago % 3 === 0 ? 2 : 1, 1, 60 + (14 - ago) * 4, null)
+  }
+  await c.saveDailyLog(actor, { id: newId(), batchId: batch('broiler').id, date: now, deaths: 8, suspectedCause: '', culls: 0, feeds: [], water: 'ok', waterLitres: null, eggs: null, observations: '', healthNote: '' })
+  const hotel = await c.saveBuyer(actor, null, { name: 'Demo Hotel (fictional)', kind: 'hotel', phone: '', area: 'Demo', notes: '', active: true })
+  const eggSale = (ago: number, trays: number, buyerId: string | null, paid: number, dueAgo: number | null) => c.createSale(actor, {
+    id: newId(), buyerId, date: addDays(now, -ago), dueDate: dueAgo === null ? null : addDays(now, -dueAgo), charges: 0, paid, method: 'cash', reference: '', delivery: '', notes: '',
+    lines: [{ product: 'eggs', description: '', batchId: null, quantityMilli: toMilli(trays), unit: labels.labels.tray, eggsPerUnit: 30, birds: 0, unitPrice: 9_000, discount: 0 }],
+  })
+  await eggSale(9, 80, hotel, 720_000, null)
+  await eggSale(5, 100, hotel, 400_000, 1)
+  await eggSale(1, 60, null, 540_000, null)
+  await c.addExpense(actor, { expense_date: addDays(now, -3), category: 'labour', description: '', supplier: '', amount_tzs: 600_000, batch_id: null, treatment: 'operating' }, true, 'cash')
+
+  // Fictional budget prices, marked "illustrative" on screen.
+  const budget = of(await db.budget_versions.where('farm_id').equals(farmId).toArray(), (b) => b.active)
+  const prices = { chotara: [1_800, 14_000, 400], kienyeji: [2_000, 17_000, 500], broiler: [2_000, 9_500, 0], layers: [3_000, 8_000, 350] } as const
+  const assumptions = structuredClone(budget.assumptions)
+  for (const g of GROUPS) {
+    const p = assumptions.groups[g]
+    ;[p.chick_price_tzs, p.bird_price_tzs, p.egg_price_tzs] = [...prices[g]]
+    p.source = 'Fictional demo figure'
+    p.feed_phases.forEach((f) => { f.price_per_kg_tzs = 1_200 })
+  }
+  await c.saveBudget(actor, budget.id, { assumptions })
+  const unitPrice = (l: { section: string; unit: string; cost_type: string }) => (l.section === 'housing' ? 9_000 : l.unit === 'piece' ? 18_000 : l.cost_type === 'monthly' ? 150_000 : 400_000)
+  for (const l of await db.budget_line_items.where('farm_id').equals(farmId).toArray()) {
+    await db.budget_line_items.update(l.id, { unit_price_tzs: unitPrice(l), confidence: 'illustrative', source: 'Fictional demo figure' })
+  }
+  return farmId
+}

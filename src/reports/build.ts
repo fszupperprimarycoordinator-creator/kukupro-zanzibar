@@ -1,0 +1,204 @@
+import type { Key, Translate } from '../i18n'
+import { addDays, formatDate } from '../domain/dates'
+import { liveBirds, mortality, netBirds, netEggs } from '../domain/flock'
+import { averageUnitCost, daysOfStock, netStock, stockOnHand, valueAt } from '../domain/inventory'
+import { cashFlow, paidAmount, profitAndLoss, saleBalance } from '../domain/finance'
+import { computeBudget, SCENARIOS } from '../domain/budget'
+import { formatInt, fromMilli, priceOf } from '../domain/units'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type Payment } from '../domain/schemas'
+
+export interface FarmData {
+  farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
+  items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
+  budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
+}
+export type Cell = string | number | null
+/** money and int print with separators; date cells are ISO strings. */
+export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' | 'date' }
+export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
+/** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
+export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
+export const REPORTS = ['operations', 'register', 'mortality', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
+export type ReportId = (typeof REPORTS)[number]
+export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
+
+const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]))
+const sumColumn = (rows: Cell[][], i: number) => rows.reduce((a, r) => a + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0)
+
+export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Report {
+  const { from, to } = req
+  const col = (key: Key, type: Column['type'] = 'text'): Column => ({ title: t(key), type })
+  const batches = d.batches.filter((b) => b.status !== 'planned').sort((a, b) => a.code.localeCompare(b.code))
+  const birdsOf = (id: string) => d.birds.filter((m) => m.batch_id === id)
+  const eggsOf = (id: string) => d.eggs.filter((m) => m.batch_id === id)
+  const feedItems = new Set(d.items.filter((i) => i.category === 'feed').map((i) => i.id))
+  const feedOf = (id: string, a: string, b: string) => fromMilli(netStock(d.stock.filter((m) => m.batch_id === id && feedItems.has(m.item_id)), ['issue'], a, b))
+  const inPeriod = (date: string) => date >= from && date <= to
+  let sections: Section[] = []
+  const notes: string[] = []
+
+  switch (req.id) {
+    case 'operations': {
+      const rows = batches.map((b) => {
+        const m = birdsOf(b.id)
+        const net = (...kinds: BirdMovement['kind'][]) => netBirds(m, kinds, from, to)
+        return [b.code, t(`grp.${b.production_group}`), liveBirds(m, addDays(from, -1)), net('placement', 'addition', 'transfer_in'), net('death'), net('cull'), net('sale'), net('transfer_out'),
+          net('adjust_in') - net('adjust_out'), liveBirds(m, to), feedOf(b.id, from, to), netEggs(eggsOf(b.id), from, to).total]
+      })
+      const total: Cell[] = [t('f.total'), '', ...Array.from({ length: 10 }, (_, i) => sumColumn(rows, i + 2))]
+      sections = [{ title: t('rep.operations'), rows, total, columns: [col('f.batch'), col('flock.group'), col('rc.opening', 'int'), col('rc.in', 'int'), col('mv.death', 'int'), col('mv.cull', 'int'), col('mv.sale', 'int'), col('rc.out_moved', 'int'), col('rc.adjust', 'int'), col('rc.closing', 'int'), col('rc.feed_kg', 'qty'), col('rc.eggs', 'int')] }]
+      break
+    }
+    case 'register': {
+      const rows: Cell[][] = []
+      for (const b of batches) {
+        const m = birdsOf(b.id)
+        const dates = new Set([...m.map((x) => x.event_date), ...d.logs.filter((l) => l.batch_id === b.id).map((l) => l.log_date), ...eggsOf(b.id).map((e) => e.log_date)].filter(inPeriod))
+        for (const date of [...dates].sort()) {
+          const logs = d.logs.filter((l) => l.batch_id === b.id && l.log_date === date)
+          const eggs = netEggs(eggsOf(b.id), date, date)
+          rows.push([date, b.code, netBirds(m, ['death'], date, date), netBirds(m, ['cull'], date, date), netBirds(m, ['sale'], date, date), liveBirds(m, date), feedOf(b.id, date, date), eggs.total, eggs.saleable,
+            [...new Set(logs.map((l) => t(`water.${l.water_status}`)))].join(', '), logs.flatMap((l) => [l.health_note, l.observations]).filter(Boolean).join(' · ')])
+        }
+      }
+      rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      sections = [{ title: t('rep.register'), rows, columns: [col('f.date', 'date'), col('f.batch'), col('mv.death', 'int'), col('mv.cull', 'int'), col('mv.sale', 'int'), col('rc.closing', 'int'), col('rc.feed_kg', 'qty'), col('rc.eggs', 'int'), col('rc.saleable', 'int'), col('log.water'), col('f.notes')] }]
+      break
+    }
+    case 'mortality': {
+      const reversed = new Set(d.birds.map((m) => m.reverses_id))
+      sections = [
+        { title: t('rep.mortality'), columns: [col('f.batch'), col('mv.death', 'int'), col('rc.base', 'int'), col('rc.percent')],
+          rows: batches.map((b) => { const m = mortality(birdsOf(b.id), to); return [b.code, m.deaths, m.denominator, m.percent === null ? null : `${m.percent.toFixed(2)}%`] }),
+          notes: [t('flock.mortality_help', { deaths: 'n', total: 'N' }), `${t('f.to')} ${to}`] },
+        { title: t('flock.history'), columns: [col('f.date', 'date'), col('f.batch'), col('mv.death', 'int'), col('log.cause'), col('rc.id')],
+          rows: d.birds.filter((m) => m.kind === 'death' && !m.reverses_id && !reversed.has(m.id) && inPeriod(m.event_date)).sort((a, b) => a.event_date.localeCompare(b.event_date))
+            .map((m) => [m.event_date, byId(d.batches).get(m.batch_id)?.code ?? '', m.quantity, m.suspected_cause, m.id]) },
+      ]
+      break
+    }
+    case 'eggs': {
+      const rows: Cell[][] = []
+      for (const b of batches) for (const date of [...new Set(eggsOf(b.id).map((e) => e.log_date).filter(inPeriod))].sort()) {
+        const e = netEggs(eggsOf(b.id), date, date)
+        if (e.total === 0) continue
+        const birds = liveBirds(birdsOf(b.id), date)
+        rows.push([date, b.code, e.total, e.saleable, e.cracked, e.dirty, e.rejected, birds, birds > 0 ? `${((e.total / birds) * 100).toFixed(1)}%` : null])
+      }
+      sections = [{ title: t('rep.eggs'), rows, total: [t('f.total'), '', ...[2, 3, 4, 5, 6].map((i) => sumColumn(rows, i)), null, null],
+        columns: [col('f.date', 'date'), col('f.batch'), col('log.eggs_total', 'int'), col('rc.saleable', 'int'), col('log.cracked', 'int'), col('log.dirty', 'int'), col('log.rejected', 'int'), col('home.live', 'int'), col('rc.percent')], notes: [`${t('rc.percent')} = ${t('log.eggs_total')} ÷ ${t('home.live')}`] }]
+      break
+    }
+    case 'stock': {
+      const expenses = byId(d.expenses)
+      const rows = d.items.filter((i) => i.active).map((i) => {
+        const m = d.stock.filter((x) => x.item_id === i.id)
+        const hand = stockOnHand(m, to)
+        return [i.name, t(`cat.${i.category}`), t(`unit.${i.base_unit}`), fromMilli(netStock(m, ['opening', 'purchase', 'produce', 'return'], from, to)), fromMilli(netStock(m, ['issue', 'sale', 'wastage', 'expiry'], from, to)), fromMilli(hand), daysOfStock(m, to), fromMilli(i.reorder_level_milli), i.category === 'produce' ? null : valueAt(Math.max(0, hand), averageUnitCost(m, expenses, to))]
+      })
+      sections = [{ title: t('rep.stock'), rows, columns: [col('rc.item'), col('f.category'), col('f.unit'), col('rc.received', 'qty'), col('rc.used', 'qty'), col('stock.on_hand', 'qty'), col('rc.days_left', 'int'), col('rc.reorder', 'qty'), col('rc.value', 'money')], notes: [t('stock.days_help')] }]
+      break
+    }
+    case 'sales': {
+      const buyers = byId(d.buyers)
+      const rows = d.sales.filter((s) => s.status === 'final' && inPeriod(s.sale_date)).sort((a, b) => a.sale_date.localeCompare(b.sale_date)).map((s) => {
+        const lines = d.saleItems.filter((i) => i.sale_id === s.id)
+        return [s.sale_date, s.receipt_no, s.buyer_id ? buyers.get(s.buyer_id)?.name ?? '' : t('sale.walk_in'), lines.map((i) => `${fromMilli(i.quantity_milli)} ${i.unit} ${t(`prod.${i.product}`)}`).join(', '), s.total_tzs, paidAmount(d.payments.filter((p) => p.sale_id === s.id)), saleBalance(s, d.payments), s.due_date, s.id] as Cell[]
+      })
+      sections = [{ title: t('rep.sales'), rows, total: [t('f.total'), '', '', '', sumColumn(rows, 4), sumColumn(rows, 5), sumColumn(rows, 6), null, ''], columns: [col('f.date', 'date'), col('sale.receipt_no'), col('sale.buyer'), col('sale.product'), col('rc.total', 'money'), col('rc.paid', 'money'), col('rc.balance', 'money'), col('sale.due', 'date'), col('rc.id')] }]
+      break
+    }
+    case 'pnl':
+    case 'batch_pnl': {
+      const p = profitAndLoss(financeData(d), from, to, req.id === 'batch_pnl' ? req.batchId : undefined)
+      const two = [col('rc.line'), col('rc.amount', 'money')]
+      sections = [
+        { title: t('fin.revenue'), columns: two, rows: Object.entries(p.revenueByProduct).map(([k, v]) => [t(`prod.${k}` as Key), v]), total: [t('f.total'), p.revenue] },
+        { title: t('fin.costs'), columns: two, rows: Object.entries(p.costs).map(([k, v]) => [t(`ec.${k}` as Key), v]), total: [t('f.total'), p.totalCosts] },
+        { title: t('fin.result'), columns: two, rows: [[t('fin.result'), p.result], ...(p.costPerBirdSold !== null ? [[t('fin.per_bird'), p.costPerBirdSold] as Cell[]] : [])] },
+      ]
+      notes.push(t('fin.actual'), t('fin.basis'))
+      if (p.uncostedItems.length) notes.push(t('fin.uncosted', { items: p.uncostedItems.join(', ') }))
+      if (req.id === 'batch_pnl' && p.unallocatedCosts) notes.push(t('fin.unallocated', { amount: formatInt(p.unallocatedCosts) }))
+      if (req.id === 'pnl') {
+        const c = cashFlow(d, from, to)
+        sections.push({ title: t('fin.cash'), columns: two, notes: [t('fin.cash_basis')], rows: [[t('fin.received'), c.received], [t('fin.paid_operating'), 0 - c.paidOperating], [t('fin.paid_capital'), 0 - c.paidCapital]], total: [t('fin.net_cash'), c.net] },
+          { title: `${t('fin.receivables')} / ${t('fin.payables')} (${to})`, columns: two, rows: [[t('fin.receivables'), c.receivables], [t('fin.payables'), c.payables]] })
+      }
+      break
+    }
+    case 'budget': {
+      const b = d.budgets.find((x) => x.active)
+      if (b) sections = budgetSections(b, d.budgetLines.filter((l) => l.budget_id === b.id && l.active), t, notes)
+      break
+    }
+  }
+  if (req.id !== 'budget') {
+    notes.push(t('rep.source'))
+    if (d.pendingChanges > 0 && !d.farm.is_demo) notes.push(t('rep.source_pending', { n: d.pendingChanges }))
+  }
+  if (d.farm.is_demo) notes.unshift(t('demo.banner'))
+  const batch = req.id === 'batch_pnl' ? d.batches.find((b) => b.id === req.batchId)?.code : undefined
+  return { id: req.id, title: t(`rep.${req.id}`) + (batch ? `: ${batch}` : ''), farm: d.farm, from: req.id === 'budget' ? null : from, to: req.id === 'budget' ? null : to, sections, notes }
+}
+
+export const financeData = (d: FarmData) => ({ sales: d.sales, saleItems: d.saleItems, expenses: d.expenses, payments: d.payments, items: d.items, stock: d.stock, birds: d.birds })
+
+export const lineLabel = (l: Pick<BudgetLine, 'label' | 'label_key'>, t: Translate) => l.label || (l.label_key ? t(`bl.${l.label_key}` as Key) : '')
+
+function budgetSections(b: Budget, lines: BudgetLine[], t: Translate, notes: string[]): Section[] {
+  const r = computeBudget(b.assumptions, lines, b.start_date)
+  const a = b.assumptions
+  const money = (title: string): Column => ({ title, type: 'money' })
+  const text = (title: string): Column => ({ title, type: 'text' })
+  notes.push(t('bud.disclaimer'))
+  if (r.missingPrices) notes.push(t('bud.missing', { n: r.missingPrices }))
+  notes.push(t('bud.assumptions_note'), t('bud.permits_note'))
+  const summary: Section = {
+    title: `${b.name} · ${t('bud.summary')}`, columns: [text(t('rc.line')), money(t('rc.amount'))],
+    rows: [[t('bud.capital'), r.capital], [t('bud.contingency', { n: a.contingency_pct }), r.contingency], [t('bud.preop'), r.preOperating], [t('bud.livestock'), r.livestock], [t('bud.working'), r.workingCapital], [t('bud.reserve', { n: a.reserve_months }), r.reserve]],
+    total: [t('bud.total'), r.totalFunding],
+    notes: [`${t('bud.monthly')}: TZS ${formatInt(r.monthlyOperating)}`, `${t('bud.first_revenue')}: ${formatDate(r.firstRevenueDate)}`, `${t('bud.break_even')}: ${r.breakEvenMonth ? t('bud.month_n', { n: r.breakEvenMonth }) : t('bud.not_12')}`],
+  }
+  const scenarios: Section = {
+    title: t('bud.scenarios'), columns: [text(t('bud.figure')), ...(['low', 'base', 'high'] as const).map((k) => money(`${t(`scn.${k}`)} (TZS)`))], notes: [t('bud.scenario_note')],
+    rows: ([['bud.total', 'totalFunding'], ['bud.working', 'workingCapital'], ['bud.year_result', 'yearOperatingResult']] as const).map(([k, f]) => [t(k), ...(['low', 'base', 'high'] as const).map((s) => computeBudget(a, lines, b.start_date, SCENARIOS[s])[f])]),
+  }
+  const flow: Section = {
+    title: `${t('bud.cashflow')} (${t('bud.forecast')})`, columns: [{ title: t('bud.month'), type: 'int' }, money(`${t('bud.revenue')} (TZS)`), money(`${t('bud.costs')} (TZS)`), money(`${t('bud.net')} (TZS)`), money(`${t('bud.cumulative')} (TZS)`)],
+    rows: r.months.map((m, i) => [i + 1, m.revenue, m.costs, m.net, m.cumulative]),
+  }
+  const plan: Section = {
+    title: t('bud.plan'), columns: [text(t('flock.group')), text(t('rc.assumption')), { title: t('rc.figure'), type: 'qty' }, text(t('bud.confidence'))],
+    rows: GROUPS.filter((g) => a.groups[g].birds > 0).flatMap((g) => {
+      const p = a.groups[g], f = r.groups[g], conf = t(`conf.${p.confidence}`)
+      const row = (label: string, value: number): Cell[] => [t(`grp.${g}`), label, value, conf]
+      return [row(t('pl.birds'), p.birds), row(t('pl.extra'), p.extra_pct), row(t('pl.chick_price'), p.chick_price_tzs), row(t('pl.space'), p.space_m2_per_bird), row(t('pl.mortality'), p.mortality_pct), row(t('pl.wastage'), p.feed_wastage_pct),
+        ...p.feed_phases.flatMap((x, i) => [row(`${x.name} (${x.from_day}-${x.to_day}): ${t('pl.grams')}`, x.g_per_bird_day), row(`${x.name}: ${t('pl.kg_price')}`, x.price_per_kg_tzs), row(`${x.name}: kg, ${t('pl.feed_12')}`, Math.round(f.phases[i]!.kg))]),
+        row(t('pl.meat'), p.meat_share_pct), row(t('pl.sale_age'), p.sale_age_days), row(t('pl.bird_price'), p.bird_price_tzs),
+        ...(p.meat_share_pct < 100 ? [row(t('pl.lay_start'), p.lay_start_day), row(t('pl.lay_rate'), p.lay_rate_pct), row(t('pl.egg_price'), p.egg_price_tzs)] : [])]
+    }),
+  }
+  const detail = SECTIONS.map((s): Section => {
+    const rows = lines.filter((l) => l.section === s).sort((x, y) => x.sort - y.sort).map((l): Cell[] => [
+      lineLabel(l, t) + (l.production_group ? ` (${t(`grp.${l.production_group}`)})` : ''), t(`ct.${l.cost_type}`), fromMilli(l.quantity_milli), l.unit, l.confidence === 'missing' ? null : l.unit_price_tzs,
+      l.confidence === 'missing' ? null : priceOf(l.quantity_milli, l.unit_price_tzs), t(`conf.${l.confidence}`), l.source, l.quote_date, l.notes])
+    return { title: t(`sec.${s}`), rows, total: [t('f.total'), '', null, '', null, sumColumn(rows, 5), '', '', null, ''],
+      columns: [text(t('bud.line')), text(t('bud.cost_type')), { title: t('f.quantity'), type: 'qty' }, text(t('f.unit')), money(t('f.price')), money(t('rc.total')), text(t('bud.confidence')), text(t('bud.source')), { title: t('bud.quote_date'), type: 'date' }, text(t('f.notes'))] }
+  })
+  return [summary, scenarios, flow, plan, ...detail]
+}
+
+export interface ReceiptData { farm: Farm; sale: Sale; lines: SaleItem[]; buyer: Buyer | null; payments: Payment[] }
+/** Customer-facing: contains no batch codes, costs or internal notes. */
+export function receiptText(r: ReceiptData, t: Translate, lang: 'en' | 'sw'): string {
+  const paid = paidAmount(r.payments)
+  return [
+    r.farm.name, r.farm.is_demo ? t('demo.banner') : null, `${t('sale.receipt')} ${r.sale.receipt_no}`, formatDate(r.sale.sale_date, lang), r.sale.status === 'void' ? t('sale.voided').toUpperCase() : null,
+    r.buyer ? `${t('sale.buyer')}: ${r.buyer.name}` : null, '',
+    ...r.lines.map((l) => `${fromMilli(l.quantity_milli)} ${l.unit} ${l.description || t(`prod.${l.product}`)} x ${formatInt(l.unit_price_tzs)}${l.discount_tzs ? ` - ${formatInt(l.discount_tzs)}` : ''} = ${formatInt(l.line_total_tzs)}`),
+    r.sale.charges_tzs ? `${t('prod.charges')}: ${formatInt(r.sale.charges_tzs)}` : null, '',
+    `${t('sale.total')}: TZS ${formatInt(r.sale.total_tzs)}`, `${t('sale.paid_status')}: TZS ${formatInt(paid)}`,
+    r.sale.status === 'final' && r.sale.total_tzs > paid ? `${t('sale.balance')}: TZS ${formatInt(r.sale.total_tzs - paid)}${r.sale.due_date ? ` (${formatDate(r.sale.due_date, lang)})` : ''}` : null, '', t('sale.thanks'),
+  ].filter((x): x is string => x !== null).join('\n')
+}

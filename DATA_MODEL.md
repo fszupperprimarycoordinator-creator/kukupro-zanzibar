@@ -1,0 +1,56 @@
+# Data model
+
+Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts` (the same shapes, validated on the phone).
+
+## Rules for every farm table
+- The phone creates the `id` (UUID), so records can be made offline.
+- `farm_id` is on every row. References are to `(farm_id, id)` pairs, so a row **cannot point into another farm**.
+- `created_at/by` and `updated_at/by` are recorded. The server sets `version` (for conflicts) and `server_seq` (for downloading changes, indexed per farm).
+- **Nothing is deleted.** Items are deactivated, sales voided, and ledger rows reversed. There are no cascading deletes.
+- `reverses_id` is unique, so a row can be corrected only once.
+- Text lengths, number ranges and allowed values are checked by the database too.
+
+## Tables
+| Table | Kind | Holds | Extra rules |
+|---|---|---|---|
+| `farms` | editable | Name, place, site size, settings | Demo farms are refused by the server |
+| `farm_memberships` | editable | Person, role, assigned houses | One per user per farm; at least one owner stays |
+| `houses` | editable | Group, area, capacity | |
+| `flock_batches` | editable | Code, house, source, dates, status | One flock per house unless allowed; duplicate codes refused by the app |
+| `buyers` | editable | Contact and type | |
+| `inventory_items` | editable | Unit, pack size, reorder level | |
+| `sales` | editable to void | Receipt, buyer, dates, total | Buyer required when not fully paid |
+| `budget_versions` | editable | Start date and assumptions (JSON, validated by the app) | |
+| `budget_line_items` | editable | Quantity, price, confidence | A supplier quote needs a source and date |
+| `daily_flock_logs` | append-only | Date, water, notes | |
+| `bird_movements` | ledger | Every change in bird numbers | Quantity positive; the kind gives the sign |
+| `egg_production_logs` | ledger | Total, cracked, dirty, rejected | Parts cannot exceed total |
+| `inventory_movements` | ledger | Every change in stock, lot, expiry | |
+| `sale_items` | append-only | Product, quantity, price | Line total recalculated by the database |
+| `expenses` | ledger | Amount, category, treatment | `operating`, `stock`, `capital` or `opening_stock` |
+| `payments` | ledger | Money in or out | Belongs to exactly one sale or expense |
+| `audit_events` | append-only | Reason, before and after | |
+| `sync_operations` | server only | IDs already applied | Makes retries harmless |
+| `server_audit_log` | server only | Every change the server made | Clients cannot write to it |
+
+On the phone only: `ops` (queue of unsent operations) and `kv` (language, session, setup draft, sync position).
+
+## Required entities and where they are
+| Entity in the brief | Now |
+|---|---|
+| users | Login service (`auth.users`) |
+| farm_sites | Fields on `farms`; a table comes with several sites or the 3D layout |
+| feed_types, feed_batches, feed_inventory_movements, feed_consumption | `inventory_items` (feed) and `inventory_movements` (lot, and flock when issued) |
+| egg_inventory_movements | `inventory_movements` on the Eggs item |
+| water_logs | Fields on `daily_flock_logs` |
+| suppliers | Text on flocks, purchases and expenses. **Table planned, Phase 2** |
+| alerts | Calculated on screen, not stored |
+| cash_flow_forecasts | Calculated from the budget version |
+| app_settings | `farms` fields and phone `kv` |
+| weight_samples, breed_profiles | **Planned, Phase 2** |
+| health_events, vaccination_events, treatment_records, veterinary_visits | **Planned, Phase 2.** For now a free-text health note on the log |
+| purchase_orders, tasks, documents | **Planned, Phase 2** |
+| market_price_observations | **Planned, Phase 4** |
+
+## Changing the schema
+Server: add a new numbered file in `supabase/migrations/`. Phone: add a new version in `src/data/db.ts`; Dexie upgrades existing data. Never edit a released version of either.

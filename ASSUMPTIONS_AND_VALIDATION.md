@@ -1,0 +1,46 @@
+# Assumptions and validation
+
+No price, supplier, fee, dose or withdrawal period in the app is presented as real. A new farm starts with **every price missing**, and the budget says totals are understated until they are filled in.
+
+## Technical starting figures: need an expert
+These are **my illustrative starting values, not from a cited source**. They appear as "Illustrative, not verified" and can all be edited. Kienyeji figures vary most with strain and scavenging.
+
+| | Chotara | Kienyeji | Broiler | Layers |
+|---|---|---|---|---|
+| Space per bird (m²) | 0.30 | 0.30 | 0.11 | 0.18 |
+| Expected mortality (%) | 8 | 10 | 5 | 7 |
+| Feed wasted (%) | 5 | 5 | 5 | 5 |
+| Sold for meat (%) | 50 | 50 | 100 | 0 |
+| Age at sale (days) | 120 | 150 | 42 | 540 |
+| First eggs (days) | 160 | 180 | – | 140 |
+| Eggs per 100 hens per day | 45 | 30 | – | 75 |
+
+Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/budget.ts`. Also mine: 3% extra chicks, 10% contingency, 3-month reserve, 50 kg bags, 30-egg trays, a mortality alert at 0.5% of birds in a day, a low-feed alert at 5 days, and the difficult/good year percentages.
+
+**To verify:** a veterinarian or livestock officer reviews each figure. Then edit it in the app, enter the source and set its confidence. A line cannot be marked as a supplier quote without a source and date.
+
+## How results are defined
+| Figure | Definition |
+|---|---|
+| Live birds | Arrivals + additions + transfers in − deaths − culls − sales − transfers out ± corrections. Checked on every date, not only today. |
+| Mortality % | Deaths ÷ birds placed, added or moved in. Culls are separate. |
+| Hen-day % | Eggs ÷ live birds on days with an egg record. The screen states which. |
+| Revenue | Counted when sold, even if unpaid |
+| Feed and medicine cost | Counted when used, at average purchase cost |
+| Operating result | Revenue − running costs. Excludes buildings and equipment; **no depreciation or tax**. |
+| Cash | Only money actually received or paid |
+| Funding needed | Capital + contingency + pre-opening + first birds + working capital + reserve |
+| Forecast | Losses spread evenly, constant laying rate, 365 days. A plan, not a prediction. |
+
+## Decisions I made that you may want to change
+- One flock per house unless the house is set to allow more.
+- Selling on credit needs a named buyer.
+- Only the owner sees wages, expenses, budget and profit; managers do not.
+- Deaths, sales and stock cannot be edited, only corrected with a reason.
+- Cracked, dirty and rejected eggs do not enter stock; only the rest can be sold as eggs.
+- The app opens in Kiswahili.
+
+## Not verified
+- **Kiswahili** was written by me and has not been checked by a fluent speaker.
+- Live Supabase, real SMS, and real phones. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
+- Speed and memory on a low-cost Android phone, and use by a farmer (including the under-60-seconds daily log target).

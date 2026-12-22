@@ -133,7 +133,7 @@ export interface BudgetResult {
   missingPrices: number
 }
 
-export type LineLike = Pick<BudgetLine, 'section' | 'label_key' | 'cost_type' | 'quantity_milli' | 'unit_price_tzs' | 'active' | 'confidence'>
+export type LineLike = Pick<BudgetLine, 'section' | 'label_key' | 'production_group' | 'cost_type' | 'quantity_milli' | 'unit_price_tzs' | 'active' | 'confidence'>
 
 export function computeBudget(saved: BudgetAssumptions, lines: readonly LineLike[], startDate: string, whatIf: WhatIf = NO_CHANGE): BudgetResult {
   const a = applyWhatIf(saved, whatIf)
@@ -146,6 +146,8 @@ export function computeBudget(saved: BudgetAssumptions, lines: readonly LineLike
     if (!l.active) continue
     if (l.confidence === 'missing') { if (l.quantity_milli > 0) missingPrices++; continue }
     let cost = priceOf(l.quantity_milli, l.unit_price_tzs)
+    // Houses and equipment are sized per flock, so they grow with the number of birds.
+    if (l.production_group) cost = Math.round(scale(cost, whatIf.birds))
     if (l.section === 'housing') cost = Math.round(scale(cost, whatIf.construction))
     if (l.label_key?.startsWith('labour')) cost = Math.round(scale(cost, whatIf.labour))
     if (l.cost_type === 'capital') capital += cost
@@ -259,4 +261,19 @@ export function defaultLines(a: BudgetAssumptions): LineSeed[] {
   add('operations', 'monthly', 'labour_permanent labour_casual ops_water ops_power ops_fuel ops_packaging ops_security ops_data ops_accounting ops_insurance ops_waste ops_repairs', 1, 'month')
   add('compliance', 'pre_operating', 'comp_registration comp_tax comp_business comp_livestock comp_movement comp_food comp_environment')
   return out
+}
+
+/**
+ * New quantities for lines that still hold the calculated value after the plan
+ * changes (more birds → more floor and feeders). Quantities a person typed are kept.
+ */
+export function resizedLines<T extends Pick<BudgetLine, 'label_key' | 'production_group' | 'quantity_milli'>>(before: BudgetAssumptions, after: BudgetAssumptions, lines: readonly T[]): { line: T; quantity_milli: number }[] {
+  const key = (l: Pick<BudgetLine, 'label_key' | 'production_group'>) => `${l.label_key}/${l.production_group}`
+  const old = new Map(defaultLines(before).map((l) => [key(l), l.quantity_milli]))
+  const next = new Map(defaultLines(after).map((l) => [key(l), l.quantity_milli]))
+  return lines.flatMap((line) => {
+    if (!line.label_key || !line.production_group) return []
+    const quantity_milli = next.get(key(line)) ?? 0
+    return line.quantity_milli === (old.get(key(line)) ?? 0) && quantity_milli !== line.quantity_milli ? [{ line, quantity_milli }] : []
+  })
 }
