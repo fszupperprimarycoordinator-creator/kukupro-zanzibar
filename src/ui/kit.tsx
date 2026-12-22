@@ -13,7 +13,7 @@ function Frame({ label, hint, optional, id, children }: FieldProps & { id: strin
   const { t } = useLang()
   return <div className="field"><label htmlFor={id}>{label}{optional && <span className="opt"> ({t('f.optional')})</span>}</label>{children}{hint && <p className="hint" id={`${id}-h`}>{hint}</p>}</div>
 }
-export function TextField(p: FieldProps & { value: string; onChange: (v: string) => void; type?: 'text' | 'tel' | 'date'; max?: string; multiline?: boolean; autoComplete?: string }) {
+export function TextField(p: FieldProps & { value: string; onChange: (v: string) => void; type?: 'text' | 'tel' | 'date' | 'time'; max?: string; multiline?: boolean; autoComplete?: string }) {
   const id = useId()
   const common = { id, value: p.value, 'aria-describedby': p.hint ? `${id}-h` : undefined }
   return <Frame {...p} id={id}>{p.multiline

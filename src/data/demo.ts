@@ -90,6 +90,13 @@ async function build(userId: string, t: Translate): Promise<string> {
 
   await c.saveLayout(actor, starterLayout(await db.houses.where('farm_id').equals(farmId).toArray(), 6000, newId))
 
+  // Market prices and weather readings, all invented.
+  const seen = (ago: number, product: c.PriceInput['product'], unit: c.PriceInput['unit'], price: number, told = false) => c.recordPrice(actor, newId(), {
+    observed_on: addDays(now, -ago), product, detail: '', unit, price_tzs: price, level: 'retail', market: 'Demo market (fictional)', source_kind: told ? 'told' : 'seen', source: told ? 'Demo trader (fictional)' : '', confidence: told ? 'unsure' : 'sure', notes: '' })
+  for (const [ago, price] of [[26, 9_000], [19, 9_500], [12, 9_200], [5, 9_800], [2, 10_000]] as const) await seen(ago, 'eggs', 'tray', price)
+  await seen(33, 'live_bird', 'bird', 13_000, true)
+  for (const [ago, inside, temperature, humidity] of [[1, false, 31.5, 78], [1, true, 32.5, 80], [0, false, 30.5, 74]] as const) await c.recordWeather(actor, newId(), { observed_on: addDays(now, -ago), observed_time: '06:30', house_id: inside ? batch('broiler').house_id : null, temperature_c: temperature, humidity_pct: humidity, rain: inside ? null : 'none', notes: 'Demo reading (fictional)' })
+
   // Health: every product, day count and vet here is invented, to show how the sales block works.
   const course = (g: string, product: string, category: 'medicine' | 'vaccine', first: number, last: number, w: c.Withdrawal) => c.recordTreatment(actor, {
     batchId: batch(g).id, category, product, purpose: '', startDate: addDays(now, -first), lastDate: addDays(now, -last), dose: '', givenBy: '', lot: '', expiryDate: null, reaction: '', used: null, planId: null, nextDue: null, ...w,

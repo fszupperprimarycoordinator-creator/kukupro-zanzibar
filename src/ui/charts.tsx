@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useApp } from './app-context'
 import { formatInt } from '../domain/units'
-import { formatDate } from '../domain/dates'
+import { daysBetween, formatDate } from '../domain/dates'
 
 const compact = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 /** A clean axis maximum at or above the data. */
@@ -86,5 +86,24 @@ export function CashLines({ months, labels }: { months: { planTotal: number; act
       <polyline points={line(real.map((m, i) => ({ i, v: m.actualTotal! })))} fill="none" stroke="var(--turquoise)" strokeWidth="2" strokeLinejoin="round" />
       {real.map((m, i) => <circle key={m.n} cx={x(i)} cy={y(m.actualTotal!)} r={m === p ? 5 : 4} fill="var(--turquoise)" stroke="var(--paper)" strokeWidth="2" />)}
       <text x={L} y={H - 5}>{labels.month(1)}</text><text x={W - R} y={H - 5} textAnchor="end">{labels.month(12)}</text>
+    </svg></figure>
+}
+
+/** The middle price on each day somebody looked. Dots are days with a price; the line only joins them. The list below holds every figure. */
+export function PriceLine({ points, label }: { points: { date: string; value: number }[]; label: string }) {
+  const { lang } = useApp()
+  const [at, setAt] = useState<number | null>(null)
+  const max = niceMax(Math.max(...points.map((p) => p.value)))
+  const first = points[0]!, last = points.at(-1)!, span = Math.max(1, daysBetween(first.date, last.date))
+  const x = (d: string) => L + 4 + (daysBetween(first.date, d) * (W - L - R - 8)) / span
+  const y = (v: number) => T + (1 - v / max) * (H - T - B)
+  const p = points[at ?? points.length - 1]!
+  return <figure className="chart"><figcaption>{label} <span className="hint">{formatDate(p.date, lang)}: <strong>{formatInt(p.value)}</strong></span></figcaption>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: ${formatDate(first.date, lang)} ${formatInt(first.value)}, ${formatDate(last.date, lang)} ${formatInt(last.value)}`} onPointerLeave={() => setAt(null)}
+      onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(), px = ((e.clientX - box.left) / box.width) * W; setAt(points.reduce((best, q, i) => (Math.abs(x(q.date) - px) < Math.abs(x(points[best]!.date) - px) ? i : best), 0)) }}>
+      {[0, max / 2, max].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" /><text x={L - 5} y={y(v) + 3.5} textAnchor="end">{compact(v)}</text></g>)}
+      <polyline points={points.map((q) => `${x(q.date)},${y(q.value)}`).join(' ')} fill="none" stroke="var(--turquoise)" strokeWidth="2" strokeLinejoin="round" />
+      {points.map((q) => <circle key={q.date} cx={x(q.date)} cy={y(q.value)} r={q === p ? 5 : 4} fill="var(--turquoise)" stroke="var(--paper)" strokeWidth="2" />)}
+      <text x={L} y={H - 5}>{formatDate(first.date, lang)}</text><text x={W - R} y={H - 5} textAnchor="end">{formatDate(last.date, lang)}</text>
     </svg></figure>
 }

@@ -940,3 +940,37 @@ export const explainMissingEggs = (a: Actor, i: { batchId: string; quantity: num
   addStock(w, { ...row, kind: 'adjust_in' })
   w.audit('explain_eggs', 'inventory_movements', out.id, reason, null, { eggs: i.quantity })
 })
+
+// ---------------------------------------------------------------- market prices and weather readings
+
+export type PriceInput = Pick<Fields<'price_observations'>, 'observed_on' | 'product' | 'detail' | 'unit' | 'price_tzs' | 'level' | 'market' | 'source_kind' | 'source' | 'confidence' | 'notes'>
+export const recordPrice = (a: Actor, id: string, f: PriceInput) => perform(a, 'record_price', async (w) => {
+  if (await db.price_observations.get(id)) return
+  await notFuture(a, f.observed_on)
+  w.insert('price_observations', { ...f, status: 'reported', checked_by: null, checked_on: null, void_reason: '' }, id)
+})
+/** The owner has looked into it. The server accepts this from an owner only. */
+export const checkPrice = (a: Actor, id: string) => perform(a, 'check_price', async (w) => {
+  const before = await db.price_observations.get(id)
+  if (!before) throw new AppError('not_found')
+  if (before.status !== 'reported') throw new AppError('price_is_final')
+  w.update('price_observations', before, { status: 'checked', checked_by: a.userId, checked_on: await farmToday(a) })
+})
+export const voidPrice = (a: Actor, id: string, reason: string) => perform(a, 'void_price', async (w) => {
+  const before = await db.price_observations.get(id)
+  if (!before) throw new AppError('not_found')
+  if (before.status === 'void') throw new AppError('price_is_final')
+  w.update('price_observations', before, { status: 'void', void_reason: needReason(reason) })
+})
+export type WeatherInput = Omit<Fields<'weather_observations'>, 'status' | 'void_reason'>
+export const recordWeather = (a: Actor, id: string, f: WeatherInput) => perform(a, 'record_weather', async (w) => {
+  if (await db.weather_observations.get(id)) return
+  await notFuture(a, f.observed_on)
+  if (f.house_id && (await db.houses.get(f.house_id))?.farm_id !== a.farmId) throw new AppError('not_found')
+  w.insert('weather_observations', { ...f, temperature_c: f.temperature_c === null ? null : Math.round(f.temperature_c * 10) / 10, rain: f.house_id ? null : f.rain, status: 'active', void_reason: '' }, id)
+})
+export const voidWeather = (a: Actor, id: string, reason: string) => perform(a, 'void_weather', async (w) => {
+  const before = await db.weather_observations.get(id)
+  if (!before || before.status === 'void') throw new AppError('not_found')
+  w.update('weather_observations', before, { status: 'void', void_reason: needReason(reason) })
+})

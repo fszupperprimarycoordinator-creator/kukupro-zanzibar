@@ -20,6 +20,8 @@ import { TaskPage, Tasks } from './screens/Tasks'
 import { Stock, StockItem } from './screens/Stock'
 import { NewSale, SalePage, Sales } from './screens/Sales'
 import { ArrangeFarm, Farm } from './screens/Farm'
+import { Market, PricePage } from './screens/Market'
+import { Weather } from './screens/Weather'
 import { Finance } from './screens/Finance'
 import { BudgetScreen } from './screens/BudgetScreen'
 import { Reports } from './screens/Reports'
@@ -37,13 +39,15 @@ const NAV: { path: string; label: Key; needs?: Permission; icon: string; tab?: b
   { path: '/growth', label: 'nav.growth', icon: '' },
   { path: '/stock', label: 'nav.stock', needs: 'stock.read', icon: '' },
   { path: '/purchases', label: 'nav.purchases', needs: 'stock.manage', icon: '' },
+  { path: '/market', label: 'nav.market', needs: 'sales', icon: '' },
+  { path: '/weather', label: 'nav.weather', icon: '' },
   { path: '/finance', label: 'nav.finance', needs: 'finance', icon: '' },
   { path: '/budget', label: 'nav.budget', needs: 'finance', icon: '' },
   { path: '/documents', label: 'nav.documents', icon: '' },
   { path: '/reports', label: 'nav.reports', icon: '' },
   { path: '/settings', label: 'nav.settings', icon: '' },
 ]
-const LATER: Key[] = ['nav.market', 'nav.voice']
+const LATER: Key[] = ['nav.voice', 'nav.advisor']
 
 function useSetting<T>(key: string): T | null | undefined {
   return useLiveQuery(() => kvGet<T>(key).then((v) => v ?? null), [key])
@@ -139,7 +143,7 @@ function Shell({ route }: { route: string }) {
   </div>
 }
 
-const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', purchases: 'stock.manage', supplier: 'stock.manage', order: 'stock.manage', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read', farm: 'flock.read', tasks: 'flock.read', task: 'flock.read', documents: 'flock.read', document: 'flock.read' }
+const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', purchases: 'stock.manage', supplier: 'stock.manage', order: 'stock.manage', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read', farm: 'flock.read', market: 'sales', weather: 'flock.read', tasks: 'flock.read', task: 'flock.read', documents: 'flock.read', document: 'flock.read' }
 function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
   const { t } = useApp()
   const can = useCan()
@@ -163,6 +167,8 @@ function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
     case 'documents': return <Documents />
     case 'document': return <DocumentPage id={a ?? ''} />
     case 'farm': return a === 'edit' && can('flock.manage') ? <ArrangeFarm /> : <Farm />
+    case 'market': return a ? <PricePage id={a} /> : <Market />
+    case 'weather': return <Weather />
     case 'finance': return <Finance />
     case 'budget': return <BudgetScreen tab={a} version={b} />
     case 'reports': return <Reports id={a} batchId={b} />

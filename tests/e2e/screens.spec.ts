@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { open } from './helpers'
 
-const SCREENS = ['/', '/log', '/flocks', '/sales', '/sale/new', '/health', '/growth', '/farm', '/farm/edit', '/tasks', '/documents', '/purchases', '/order/new', '/supplier/none', '/stock', '/finance', '/budget', '/budget/actual', '/budget/plan', '/budget/housing', '/budget/whatif', ...['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'forecast', 'tasks', 'documents'].map((r) => `/reports/${r}`), '/settings', '/more']
+const SCREENS = ['/', '/log', '/flocks', '/sales', '/sale/new', '/health', '/growth', '/farm', '/farm/edit', '/market', '/weather', '/reports/market', '/tasks', '/documents', '/purchases', '/order/new', '/supplier/none', '/stock', '/finance', '/budget', '/budget/actual', '/budget/plan', '/budget/housing', '/budget/whatif', ...['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'forecast', 'tasks', 'documents'].map((r) => `/reports/${r}`), '/settings', '/more']
 /** Pages reached from a list: one flock with weighings and one without; every demo supplier and order. */
 const links = async (page: import('@playwright/test').Page, list: string, max: number) => { await page.goto(`/#/${list}`); await page.locator('main a.item').first().waitFor(); return page.locator('main a.item').evaluateAll((all, n) => all.slice(0, n).map((a) => a.getAttribute('href')!.slice(1)), max) }
 // Two halves, so they can run at the same time.

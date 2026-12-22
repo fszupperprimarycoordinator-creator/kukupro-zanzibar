@@ -1,0 +1,71 @@
+# Started by hand only: checks the TRIAL server, then publishes the app to GitHub Pages.
+# How to set it up: docs/DEPLOYMENT.md, "The same without a computer".
+name: Trial
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Check the server first (needs the test numbers)
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: trial
+  cancel-in-progress: false
+jobs:
+  check:
+    if: ${{ inputs.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: npm run check:server
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          CHECK_PHONE_1: ${{ secrets.CHECK_PHONE_1 }}
+          CHECK_PHONE_2: ${{ secrets.CHECK_PHONE_2 }}
+          CHECK_CODE: ${{ secrets.CHECK_CODE }}
+  build:
+    needs: check
+    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - name: A secret key must never be published
+        env:
+          KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          case "$KEY" in sb_secret_*) echo "::error::VITE_SUPABASE_ANON_KEY is a SECRET key. Replace that key in Supabase now, and use the publishable one."; exit 1;; esac
+          node -e 'const p=(process.env.KEY||"").split(".")[1]; let r; try { r=JSON.parse(Buffer.from(p,"base64url")).role } catch {}; if (r==="service_role") { console.log("::error::That is the service_role key. Replace it in Supabase now, and use the anon key."); process.exit(1) }'
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_WEATHER: ${{ vars.VITE_WEATHER }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with: { path: dist }
+  publish:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

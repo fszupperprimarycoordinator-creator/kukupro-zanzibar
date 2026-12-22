@@ -30,10 +30,17 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Layout editor; scene, map and list linked to the real houses; look inside; warnings; walk; look back
 - [x] 2D map when 3D is not possible; 3D saved for offline use
 - [~] Performance: measured on a computer without a graphics card only (docs/PERFORMANCE_3D.md), **not on a real Android phone**
-- [ ] Weather in the scene: waits for a weather source (Phase 4)
+- [ ] Weather in the scene: needs the live forecast first; left out until then
 
 ## Phase 4: Zanzibar intelligence
-- [ ] Market observations, weather, voice, advisor
+- [x] Market price observations with date, place, source and checking
+- [x] Supplier directory: the farm's own list, with source and date checked (built in Phase 2). No supplier is ever suggested
+- [x] Weather readings by hand
+- [~] Forecast from MET Norway: built from its published format and tested with made-up answers, **never tried on the live service**, because its terms must first be accepted by the person in charge
+- [ ] Heat warnings: need limits reviewed by a vet
+- [ ] Kiswahili voice entry
+- [ ] AI advisor: needs a decision on provider, cost and consent
+- [ ] Marketplace or cooperative (optional)
 
 ## Phase 5: expansion
 - [ ] Several sites, hatchery, contract farming, SMS/USSD

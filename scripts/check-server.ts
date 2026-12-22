@@ -65,6 +65,8 @@ await check('create a farm and send it', async () => {
   ;[batchId, houseId] = [layers.id, layers.house_id]
   const a = { userId: owner.user_id, farmId }
   await c.recordArrival(a, { batchId, date: today(), received: 100, hatchDate: null, chickCost: 50_000, transportCost: 0, paid: true, method: 'cash' })
+  await c.recordPrice(a, newId(), { observed_on: today(), product: 'eggs', detail: '', unit: 'tray', price_tzs: 1, level: 'retail', market: 'Server check', source_kind: 'seen', source: '', confidence: 'sure', notes: '' })
+  await c.recordWeather(a, newId(), { observed_on: today(), observed_time: '06:00', house_id: null, temperature_c: 28.5, humidity_pct: null, rain: null, notes: '' })
   await c.recordEggWeight(a, { id: newId(), batchId, date: today(), eggs: 30, totalG: 1_800, scale: '', notes: '' })
   await synced()
 }, MIGRATIONS)
@@ -112,7 +114,7 @@ await check('a stranger sees nothing', async () => {
   await syncOnce(remote)
   expect(!(await db.farms.get(farmId)), 'the stranger received the farm')
   // Asking for someone else's farm gives an empty answer, or none.
-  const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: 0, p_schema: 7 }).catch((e: unknown) => { if (e instanceof RemoteError && e.status < 500) return null; throw e })
+  const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: 0, p_schema: 8 }).catch((e: unknown) => { if (e instanceof RemoteError && e.status < 500) return null; throw e })
   expect(!page?.changes.length, `the stranger could read ${page?.changes.length} records. Do not use this server.`)
   await refused(() => remote.download(`${farmId}/${photo}`), 'Opening a photo as a stranger')
   await refused(() => remote.upload(`${farmId}/${newId()}`, new ArrayBuffer(8), 'image/jpeg'), 'Uploading as a stranger')
@@ -128,7 +130,7 @@ await check('the worker sees only their house, and no money', async () => {
   await syncOnce(remote)
   const batches = await db.flock_batches.where('farm_id').equals(farmId).toArray()
   expect(batches.length === 1 && batches[0]!.id === batchId, `${batches.length} flocks instead of 1`)
-  for (const t of ['expenses', 'payments', 'budget_versions'] as const) expect(await db.table(t).where('farm_id').equals(farmId).count() === 0, `the worker received ${t}`)
+  for (const t of ['expenses', 'payments', 'budget_versions', 'price_observations'] as const) expect(await db.table(t).where('farm_id').equals(farmId).count() === 0, `the worker received ${t}`)
 }, MIGRATIONS)
 await check('the worker can record a death', async () => {
   await c.saveDailyLog({ userId: worker.user_id, farmId }, { id: newId(), batchId, date: today(), deaths: 1, suspectedCause: '', culls: 0, feeds: [], water: 'ok', waterLitres: null, eggs: null, observations: '', healthNote: '' })

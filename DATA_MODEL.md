@@ -29,6 +29,8 @@ Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts
 | `weight_samples` | ledger | Birds weighed, total grams, each weight if taken one by one | 10 g to 15 kg per bird; the weights must add up to the total |
 | `egg_weight_samples` | ledger | Eggs weighed together, total grams | 20 g to 120 g per egg |
 | `site_layouts` | editable | Plot size, and the place, size and turn of each thing on the site (JSON, in cm) | One per farm; each house on it must belong to the farm |
+| `price_observations` | checked or void | A price seen on a day at a place, with source and certainty | The facts never change; only an owner may check; owner and manager only |
+| `weather_observations` | void only | Temperature, humidity, rain; outdoors or in one house | Workers see outdoors and their own houses |
 | `suppliers` | editable | Contact, what they supply, terms, where the details came from | Duplicate names refused by the app |
 | `purchase_orders` | editable | Supplier, dates, status, lines (JSON: item or flock, quantity, unit, price) | Lines are fixed once ordered; closed and cancelled are final. Chick orders are for the owner only |
 | `daily_flock_logs` | append-only | Date, water, notes | |

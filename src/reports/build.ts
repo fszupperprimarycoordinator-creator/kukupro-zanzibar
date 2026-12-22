@@ -11,14 +11,14 @@ import { compareBudget, KINDS } from '../domain/forecast'
 import { taskState } from '../domain/tasks'
 import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type SiteLayout, type StockMovement, type Sale, type SaleItem, type EggWeight, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type SiteLayout, type StockMovement, type Sale, type SaleItem, type EggWeight, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PriceObservation, type PurchaseOrder, type WeatherObservation, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
   treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
   suppliers: Supplier[]; orders: PurchaseOrder[]
-  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]; eggWeights: EggWeight[]; layouts: SiteLayout[]
+  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]; eggWeights: EggWeight[]; layouts: SiteLayout[]; prices: PriceObservation[]; weather: WeatherObservation[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null
@@ -27,7 +27,7 @@ export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' 
 export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
 /** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
 export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
-export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'forecast', 'tasks', 'documents'] as const
+export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'forecast', 'tasks', 'documents', 'market', 'weather'] as const
 export type ReportId = (typeof REPORTS)[number]
 export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
 
@@ -233,6 +233,18 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
       const rows = d.documents.filter((x) => x.status === 'active').sort((a, b) => (a.expiry_date ?? '9').localeCompare(b.expiry_date ?? '9') || b.doc_date.localeCompare(a.doc_date))
         .map((x): Cell[] => [x.title, t(`doc.kind.${x.kind}`), x.doc_date, x.expiry_date, x.linked_table ? t(`doc.link.${x.linked_table}`) : t('fin.whole_farm'), x.notes, x.id])
       sections = [{ title: t('rep.documents'), rows, columns: [col('doc.title'), col('doc.kind'), col('doc.date', 'date'), col('doc.expiry', 'date'), col('doc.about'), col('f.notes'), col('rc.id')], notes: [t('doc.report_note')] }]
+      break
+    }
+    case 'market': {
+      const rows = d.prices.filter((p) => p.status !== 'void' && inPeriod(p.observed_on)).sort((a, b) => b.observed_on.localeCompare(a.observed_on) || a.market.localeCompare(b.market))
+        .map((p): Cell[] => [p.observed_on, p.market, t(`mk.p.${p.product}`), p.detail, t(`mk.u.${p.unit}`), p.price_tzs, t(`mk.l.${p.level}`), [t(`mk.s.${p.source_kind}`), p.source].filter(Boolean).join(': '), t(`mk.c.${p.confidence}`), p.status === 'checked' ? t('mk.checked', { date: p.checked_on! }) : t('mk.reported'), p.notes, p.id])
+      sections = [{ title: t('rep.market'), rows, notes: [t('mk.not_official')], columns: [col('f.date', 'date'), col('mk.market'), col('mk.product'), col('mk.detail'), col('f.unit'), col('mk.price', 'money'), col('mk.level'), col('mk.source'), col('mk.confidence'), col('f.status'), col('f.notes'), col('rc.id')] }]
+      break
+    }
+    case 'weather': {
+      const rows = d.weather.filter((w) => w.status === 'active' && inPeriod(w.observed_on)).sort((a, b) => b.observed_on.localeCompare(a.observed_on) || b.observed_time.localeCompare(a.observed_time))
+        .map((w): Cell[] => [w.observed_on, w.observed_time, w.house_id ? byId(d.houses).get(w.house_id)?.name ?? '' : t('wx.outdoors'), w.temperature_c, w.humidity_pct, w.rain && t(`wx.rain.${w.rain}`), w.notes, w.id])
+      sections = [{ title: t('rep.weather'), rows, notes: [t('wx.report_note')], columns: [col('f.date', 'date'), col('wx.time'), col('wx.where'), col('wx.temp', 'qty'), col('wx.humidity', 'int'), col('wx.rain'), col('f.notes'), col('rc.id')] }]
       break
     }
     case 'forecast': {

@@ -88,8 +88,11 @@ test('a photo: hidden location removed, taken offline, opened on another phone, 
 
   await b.p.getByRole('button', { name: 'Remove' }).click()
   await b.p.getByLabel(/^Reason/).fill('Blurred')
+  // "Synced" can still be showing from before, so wait for the removal itself to be sent.
+  const sent = b.p.waitForResponse((r) => r.url().includes('/push_ops') && r.ok())
   await dialog(b.p).getByRole('button', { name: 'Remove' }).click()
   await expect(main(b.p)).toContainText('No photos or documents yet')
+  await sent
   await expect(b.p.locator('.pill', { hasText: 'Synced' })).toBeVisible()
   await a.p.goto('/#/settings')
   await a.p.getByRole('button', { name: 'Sync now' }).click()

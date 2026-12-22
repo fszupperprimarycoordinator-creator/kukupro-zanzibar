@@ -5,7 +5,7 @@ import { buildReport, REPORTS, type ReportId } from '../../reports/build'
 import { download, fileName, reportPdf, reportXlsx, show } from '../../reports/export'
 import { addDays, monthStart } from '../../domain/dates'
 
-const NEEDS = { stock: 'stock.read', purchases: 'stock.manage', sales: 'sales', pnl: 'finance', batch_pnl: 'finance', budget: 'finance', forecast: 'finance' } as const
+const NEEDS = { stock: 'stock.read', purchases: 'stock.manage', sales: 'sales', market: 'sales', pnl: 'finance', batch_pnl: 'finance', budget: 'finance', forecast: 'finance' } as const
 export function Reports({ id: raw, batchId }: { id?: string; batchId?: string }) {
   const { t, lang, data, today } = useApp()
   const can = useCan()

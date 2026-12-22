@@ -1,0 +1,62 @@
+import { expect, test, type Page } from '@playwright/test'
+import { createFarm, offlineReady, open } from './helpers'
+
+const main = (page: Page) => page.locator('main')
+test('note prices, check one, and see a line only when there is enough', async ({ page }) => {
+  await open(page)
+  await createFarm(page, 'Price farm')
+  await page.goto('/#/market')
+  const day = (ago: number) => new Date(Date.now() + 3 * 3_600_000 - ago * 86_400_000).toISOString().slice(0, 10)
+  const note = async (ago: number, price: string) => {
+    await page.getByRole('button', { name: 'Record a price' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.getByLabel('Price (TZS)').fill(price)
+    if (ago === 20) { await sheet.getByLabel('Market or place').selectOption('Another place…'); await sheet.getByLabel('Name of the place').fill('Kariakoo') }
+    await sheet.getByLabel('Seen on').fill(day(ago))
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  await note(20, '9000')
+  await expect(main(page)).toContainText('Old')
+  await main(page).getByRole('link', { name: /Eggs/ }).click()
+  await expect(main(page)).toContainText('A line needs at least 3')
+  await note(10, '9500')
+  await note(0, '9900')
+  await expect(page.locator('figure.chart')).toBeVisible()
+  await expect(main(page)).toContainText('(10%)')
+  await page.getByRole('button', { name: /^Mark as checked: / }).first().click()
+  await expect(main(page)).toContainText('Checked by the owner')
+})
+
+test('the forecast asks first, says when it was fetched, and stays readable offline', async ({ page, context }) => {
+  const asked: string[] = []
+  const now = Date.now(), steps = Array.from({ length: 72 }, (_, i) => ({ time: new Date(Math.floor(now / 3_600_000 + i) * 3_600_000).toISOString(), data: { instant: { details: { air_temperature: 24 + (i % 9), relative_humidity: 75 } }, next_1_hours: { details: { precipitation_amount: 0.1 } } } }))
+  await context.route('https://api.met.no/**', (r) => { asked.push(r.request().url()); return r.fulfill({ json: { properties: { meta: { updated_at: new Date(now).toISOString() }, timeseries: steps } }, headers: { 'access-control-allow-origin': '*', expires: new Date(now + 3_600_000).toUTCString() } }) })
+  await open(page)
+  await createFarm(page, 'Weather farm')
+  await offlineReady(page)
+  await page.goto('/#/weather')
+  await expect(page.getByRole('button', { name: 'Show the forecast' })).toBeDisabled()
+  expect(asked).toEqual([])
+  await page.getByLabel('For where?').selectOption('Type the position')
+  await page.getByLabel('Latitude').fill('-6.123456')
+  await page.getByLabel('Longitude').fill('39.254321')
+  await page.getByLabel('I agree').check()
+  await page.getByRole('button', { name: 'Show the forecast' }).click()
+  await expect(main(page)).toContainText('24–32')
+  // Every column fits on a small phone.
+  expect(await main(page).locator('.tight table').evaluate((e) => e.parentElement!.scrollWidth - e.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
+  await expect(main(page).getByRole('link', { name: 'MET Norway' })).toBeVisible()
+  expect(asked).toEqual(['https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-6.12&lon=39.25'])
+  await page.getByRole('button', { name: 'Record weather' }).click()
+  await page.getByLabel('Temperature (°C)').fill('31.5')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(main(page)).toContainText('31.5 °C')
+  await context.setOffline(true)
+  await page.reload()
+  await expect(main(page)).toContainText('24–32')
+  await expect(main(page)).toContainText('Fetched')
+  await page.getByRole('button', { name: 'Stop the forecast' }).click()
+  await expect(page.getByRole('button', { name: 'Show the forecast' })).toBeVisible()
+  expect(asked).toHaveLength(1)
+})

@@ -11,7 +11,7 @@ import { fetchFile, syncOnce } from '../../src/data/sync'
 import { attentionItems } from '../../src/domain/attention'
 import { openTasks, taskState } from '../../src/domain/tasks'
 import { addDays } from '../../src/domain/dates'
-import { REPORTS, buildReport } from '../../src/reports/build'
+import { buildReport } from '../../src/reports/build'
 import { translator } from '../../src/i18n'
 import type { Remote } from '../../src/data/remote'
 
@@ -98,7 +98,7 @@ describe('documents on one phone', () => {
     const id = await c.saveTask(a, null, task({ repeat_days: 2 }))
     await c.finishTask(a, { id: newId(), taskId: id, date: TODAY, note: 'ok' })
     await add(a, null)
-    for (const report of REPORTS.slice(-2)) for (const lang of ['en', 'sw'] as const) for (const s of buildReport(await loadFarm(farmId), { id: report, from: day(-7), to: TODAY }, translator(lang)).sections) {
+    for (const report of ['tasks', 'documents'] as const) for (const lang of ['en', 'sw'] as const) for (const s of buildReport(await loadFarm(farmId), { id: report, from: day(-7), to: TODAY }, translator(lang)).sections) {
       expect(s.rows).toHaveLength(1)
       expect(s.rows[0]).toHaveLength(s.columns.length)
       if (report === 'tasks' && s.columns.length === 6) expect(s.rows[0]![3]).toBe(lang === 'en' ? 'Owner' : 'Mmiliki')
@@ -238,7 +238,7 @@ describe('upgrading from version 0.4', () => {
     await c.addExpense(actor, { expense_date: TODAY, category: 'other', description: '', supplier: '', amount_tzs: 50, batch_id: null, treatment: 'operating' }, true, 'cash')
     const name = `test-upgrade-${newId()}`
     const old = new Dexie(name)
-    old.version(4).stores(Object.fromEntries(source.tables.filter((t) => !['tasks', 'task_events', 'documents', 'files', 'egg_weight_samples', 'site_layouts'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(4).stores(Object.fromEntries(source.tables.filter((t) => !['tasks', 'task_events', 'documents', 'files', 'egg_weight_samples', 'site_layouts', 'price_observations', 'weather_observations'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut((await source.table(t.name).toArray()).map(({ order_id: _o, ...r }) => r))
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 9 })
     old.close()

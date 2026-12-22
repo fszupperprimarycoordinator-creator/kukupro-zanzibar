@@ -12,7 +12,7 @@ const clean = (r: AnyRow): AnyRow => {
 }
 const PUSH_SIZE = 25
 /** Tells the server which tables this app can store. Raise it together with the database version. */
-const SCHEMA = 7
+const SCHEMA = 8
 
 // ---------------------------------------------------------------- queue rules
 
@@ -190,6 +190,7 @@ export async function signOutAndClear(): Promise<void> {
 async function forgetFarm(farmId: string): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     for (const t of TABLES) await table(t).where('farm_id').equals(farmId).delete()
+    await db.kv.delete(`weather:${farmId}`)
     // A photo that was never sent is kept with its unsent record.
     await db.files.where('farm_id').equals(farmId).and((f) => f.state !== 'upload').delete()
     await db.ops.where('farm_id').equals(farmId).modify({ status: 'rejected', error: 'access_changed' })

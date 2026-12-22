@@ -291,6 +291,25 @@ export type SiteObject = z.infer<typeof siteObject>
 export const siteLayout = z.object({ ...base, width_cm: plot, depth_cm: plot, objects: z.array(siteObject).max(80) })
   .refine((l) => l.objects.every((o) => (o.kind === 'house') === (o.house_id !== null)), { message: 'layout_house', path: ['objects'] })
   .refine((l) => { const h = l.objects.flatMap((o) => o.house_id ?? []); return new Set(h).size === h.length && new Set(l.objects.map((o) => o.id)).size === l.objects.length }, { message: 'layout_twice', path: ['objects'] })
+export const PRICE_PRODUCTS = ['live_bird', 'dressed_bird', 'eggs', 'spent_hen', 'chick', 'feed', 'manure', 'other'] as const
+export const PRICE_UNITS = ['bird', 'kg', 'tray', 'egg', 'bag', 'piece'] as const
+export const PRICE_LEVELS = ['farm_gate', 'wholesale', 'retail'] as const
+export const PRICE_SOURCES = ['seen', 'told', 'published'] as const
+/** A price somebody noted on a day at a place. Never an official price; "checked" means the farm's owner looked into it. */
+export const priceObservation = z.object({
+  ...base,
+  observed_on: date, product: z.enum(PRICE_PRODUCTS), detail: text(120), unit: z.enum(PRICE_UNITS), price_tzs: money.min(1, 'amount_required'),
+  level: z.enum(PRICE_LEVELS), market: name, source_kind: z.enum(PRICE_SOURCES), source: text(300), confidence: z.enum(['sure', 'unsure']),
+  status: z.enum(['reported', 'checked', 'void']), checked_by: uuid.nullable(), checked_on: date.nullable(), void_reason: text(500), notes: text(1000),
+}).refine((p) => p.source_kind === 'seen' || p.source, { message: 'price_source', path: ['source'] })
+  .refine((p) => p.product !== 'other' || p.detail, { message: 'price_detail', path: ['detail'] })
+/** Weather somebody read or saw on the farm: outdoors, or inside one house. */
+export const weatherObservation = z.object({
+  ...base,
+  observed_on: date, observed_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), house_id: uuid.nullable(),
+  temperature_c: z.number().min(0).max(60).nullable(), humidity_pct: z.number().int().min(0).max(100).nullable(), rain: z.enum(['none', 'light', 'heavy']).nullable(),
+  notes: text(1000), status: z.enum(['active', 'void']), void_reason: text(500),
+}).refine((w) => w.temperature_c !== null || w.humidity_pct !== null || w.rain !== null, { message: 'weather_empty', path: ['temperature_c'] })
 export const SCHEMAS = {
   farms: farm, farm_memberships: membership, houses: house, flock_batches: batch,
   daily_flock_logs: dailyLog, bird_movements: birdMovement, egg_production_logs: eggLog,
@@ -299,6 +318,7 @@ export const SCHEMAS = {
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
   weight_samples: weightSample, breed_profiles: growthProfile, egg_weight_samples: eggWeight, site_layouts: siteLayout,
+  price_observations: priceObservation, weather_observations: weatherObservation,
   suppliers: supplier, purchase_orders: purchaseOrder,
   tasks: task, task_events: taskEvent, documents: document,
 } as const
@@ -309,7 +329,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
-  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders', 'tasks', 'documents', 'site_layouts',
+  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders', 'tasks', 'documents', 'site_layouts', 'price_observations', 'weather_observations',
 ])
 
 export type Farm = Row<'farms'>
@@ -331,6 +351,8 @@ export type BudgetLine = Row<'budget_line_items'>
 export type Treatment = Row<'treatment_records'>
 export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
+export type PriceObservation = Row<'price_observations'>
+export type WeatherObservation = Row<'weather_observations'>
 export type SiteLayout = Row<'site_layouts'>
 export type EggWeight = Row<'egg_weight_samples'>
 export type WeightSample = Row<'weight_samples'>

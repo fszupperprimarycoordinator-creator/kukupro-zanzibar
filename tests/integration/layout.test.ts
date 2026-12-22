@@ -118,7 +118,7 @@ describe('site plan on the server', () => {
     const source = newDevice()
     const { farmId } = await farmWithBirds(newId())
     const name = `test-upgrade-${newId()}`, old = new Dexie(name)
-    old.version(6).stores(Object.fromEntries(source.tables.filter((t) => t.name !== 'site_layouts').map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(6).stores(Object.fromEntries(source.tables.filter((t) => !['site_layouts', 'price_observations', 'weather_observations'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut(await source.table(t.name).toArray())
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 9 })
     old.close()

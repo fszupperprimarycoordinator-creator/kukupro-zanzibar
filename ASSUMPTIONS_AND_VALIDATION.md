@@ -88,3 +88,16 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - Looking back uses only records dated up to that day. Flocks appear in their present house, because earlier house changes are not kept; warnings are shown for today only.
 - Inside a house at most 120 birds are drawn, and the screen says how many each stands for. Feeders, drinkers and nests are decoration. Birds per m² needs the recorded floor area.
 - Plain Three.js is used instead of React Three Fiber and Drei, for a smaller download.
+
+## Market prices
+- The app never supplies a price. Darajani and Mwanakwerekwe are offered as place names only.
+- "Checked" means an owner of the farm looked into it. It does not mean official.
+- A price is "old" from 14 days. This limit, and the minimum of 3 days with prices for a line, are choices made here, not standards.
+- Only the same product, size, unit, kind of sale and place are compared. When several prices were noted on one day, the middle one is used.
+- Lines show the past. There is no price forecast.
+
+## Weather
+- MET Norway was chosen because its open data (CC BY 4.0) may be used by a business. Open-Meteo's free service is for non-commercial use only. Both checked on their own pages on 2026-12-22.
+- Outside the Nordic countries its forecast has a resolution of about 9 km, so it cannot tell one side of a district from the other. It is not the Tanzanian authority's official forecast or warning service.
+- The phone contacts MET Norway directly, which its terms allow for low-volume sites. If many farms use the app, the terms require a server in between.
+- No heat warnings are given. The specification asks for a reviewed rule set, and there is none yet.

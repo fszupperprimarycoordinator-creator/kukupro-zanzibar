@@ -66,3 +66,4 @@ dialog { border: 0; border-radius: 14px; padding: 18px; width: min(560px, calc(1
 .legend3d i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 5px 0 12px } .legend3d i:first-child { margin-left: 0 } .legend3d .urgent { background: var(--bad) } .legend3d .attention { background: #c98a00 } .legend3d .ok { background: #3b7d3a } .legend3d .none { background: #8b8f87 }
 .item[aria-pressed=true] strong { color: var(--turquoise) } .slide { display: grid; gap: 4px; font-weight: 600 } .slide input { width: 100%; min-height: 44px }
 @media (max-width: 600px) { .label3d { font-size: .72rem; width: max-content; max-width: 112px; padding: 2px 5px; line-height: 1.15 } .label3d strong { white-space: normal } .label3d.small { font-size: .68rem } }
+.big { font-size: 1.35rem; font-weight: 700 }

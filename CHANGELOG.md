@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 - 2026-12-22
+Phase 4, first part, and an easier trial.
+
+### Added
+- Market prices: product, size, unit, kind of sale, place, date, source and certainty. The owner can mark one as checked; a wrong one is removed with a reason. Lines over 7, 30 or 90 days need prices from at least 3 days
+- Weather readings, outdoors or inside a house
+- Optional forecast from MET Norway. Off by default; each user agrees before a rounded position is sent; the last forecast stays readable offline with its time
+- Two reports: market prices noted and weather readings
+- Trial: `supabase/setup-all.sql`, one file to paste instead of ten, and a GitHub button that checks the trial server and publishes the app, so no computer is needed
+- Server migration `0010`; phones and backups from earlier versions are upgraded automatically
+
 ## 0.7.0 - 2026-12-22
 Phase 3, the farm map and 3D view.
 

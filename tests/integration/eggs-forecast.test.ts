@@ -169,7 +169,7 @@ describe('egg weights on the server', () => {
     const { farmId } = await farmWithBirds(newId())
     const name = `test-upgrade-${newId()}`
     const old = new Dexie(name)
-    old.version(5).stores(Object.fromEntries(source.tables.filter((t) => !['egg_weight_samples', 'site_layouts'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(5).stores(Object.fromEntries(source.tables.filter((t) => !['egg_weight_samples', 'site_layouts', 'price_observations', 'weather_observations'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut(await source.table(t.name).toArray())
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 9 })
     old.close()
