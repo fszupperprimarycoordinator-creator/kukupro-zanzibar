@@ -4,12 +4,14 @@ import { liveBirds, mortality, netBirds, netEggs } from '../domain/flock'
 import { averageUnitCost, daysOfStock, netStock, stockOnHand, valueAt } from '../domain/inventory'
 import { cashFlow, paidAmount, profitAndLoss, saleBalance } from '../domain/finance'
 import { computeBudget, SCENARIOS } from '../domain/budget'
+import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type Payment } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type HealthEvent, type HealthPlan, type Payment, type Treatment } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
+  treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null
@@ -18,7 +20,7 @@ export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' 
 export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
 /** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
 export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
-export const REPORTS = ['operations', 'register', 'mortality', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
+export const REPORTS = ['operations', 'register', 'mortality', 'health', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
 export type ReportId = (typeof REPORTS)[number]
 export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
 
@@ -74,6 +76,22 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
         { title: t('flock.history'), columns: [col('f.date', 'date'), col('f.batch'), col('mv.death', 'int'), col('log.cause'), col('rc.id')],
           rows: d.birds.filter((m) => m.kind === 'death' && !m.reverses_id && !reversed.has(m.id) && inPeriod(m.event_date)).sort((a, b) => a.event_date.localeCompare(b.event_date))
             .map((m) => [m.event_date, byId(d.batches).get(m.batch_id)?.code ?? '', m.quantity, m.suspected_cause, m.id]) },
+      ]
+      break
+    }
+    case 'health': {
+      const code = (id: string) => byId(d.batches).get(id)?.code ?? ''
+      const state = (s: 'active' | 'void', reason: string) => (s === 'void' ? `${t('hl.cancelled')}: ${reason}` : '')
+      const byDate = (a: Cell[], b: Cell[]) => String(a[0]).localeCompare(String(b[0]))
+      sections = [
+        { title: t('hl.treatments'), notes: [t('hl.days_basis')],
+          columns: [col('f.date', 'date'), col('f.batch'), col('hl.product'), col('f.category'), col('hl.purpose'), col('hl.dose'), col('hl.last_dose', 'date'), col('stock.lot'), col('stock.expiry', 'date'), col('hl.given_by'), col('hl.meat'), col('hl.egg'), col('hl.source'), col('hl.reaction'), col('f.status'), col('rc.id')],
+          rows: d.treatments.filter((x) => x.start_date <= to && x.last_date >= from).map((x): Cell[] => [x.start_date, code(x.batch_id), x.product, t(`cat.${x.category}`), x.purpose, x.dose, x.last_date, x.lot, x.expiry_date, x.given_by,
+            withdrawalText(x, 'meat', t), withdrawalText(x, 'egg', t), [t(`hl.source.${x.source}`), x.source_ref].filter(Boolean).join(': '), x.reaction, state(x.status, x.void_reason), x.id]).sort(byDate) },
+        { title: t('hl.plans'), columns: [col('hl.due', 'date'), col('f.batch'), col('f.name'), col('f.category'), col('hl.protocol'), col('hl.responsible'), col('f.status'), col('hl.done_on', 'date')],
+          rows: d.plans.filter((x) => inPeriod(x.due_date) || (x.done_date !== null && inPeriod(x.done_date))).map((x): Cell[] => [x.due_date, code(x.batch_id), x.title, t(`hl.kind.${x.kind}`), x.protocol_ref, x.responsible, t(`hl.plan.${x.status}`), x.done_date]).sort(byDate) },
+        { title: t('hl.events'), columns: [col('f.date', 'date'), col('f.batch'), col('f.record'), col('hl.severity'), col('hl.symptoms'), col('hl.affected', 'int'), col('hl.isolated'), col('f.notes'), col('hl.diagnosis'), col('hl.plan_text'), col('hl.professional'), col('f.status')],
+          rows: d.healthEvents.filter((x) => inPeriod(x.event_date)).map((x): Cell[] => [x.event_date, code(x.batch_id), t(`hl.event.${x.kind}`), t(`hl.severity.${x.severity}`), x.symptoms.map((s) => t(`sy.${s}`)).join(', '), x.affected_birds, t(x.isolated ? 'f.yes' : 'f.no'), x.notes, x.diagnosis, x.plan, [x.professional, x.credentials].filter(Boolean).join(', '), state(x.status, x.void_reason)]).sort(byDate) },
       ]
       break
     }
@@ -142,6 +160,13 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
   return { id: req.id, title: t(`rep.${req.id}`) + (batch ? `: ${batch}` : ''), farm: d.farm, from: req.id === 'budget' ? null : from, to: req.id === 'budget' ? null : to, sections, notes }
 }
 
+/** "7 days, until 12 Jan 2027", "not entered" or "never allowed", for screens and reports. */
+export function withdrawalText(x: Treatment, use: Use, t: Translate, show: (d: string | null) => string = (d) => d ?? ''): string {
+  const r = restrictionOf(x, use)
+  if (!r) return t('hl.no_wait')
+  if (r.rule !== 'days') return t(`hl.rule.${r.rule}`)
+  return t('hl.wait', { days: (use === 'meat' ? x.meat_days : x.egg_days) ?? 0, date: show(r.until) })
+}
 export const financeData = (d: FarmData) => ({ sales: d.sales, saleItems: d.saleItems, expenses: d.expenses, payments: d.payments, items: d.items, stock: d.stock, birds: d.birds })
 
 export const lineLabel = (l: Pick<BudgetLine, 'label' | 'label_key'>, t: Translate) => l.label || (l.label_key ? t(`bl.${l.label_key}` as Key) : '')

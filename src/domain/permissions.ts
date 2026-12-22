@@ -7,13 +7,14 @@ import type { Role } from './schemas'
  */
 export type Permission =
   | 'farm.edit' | 'flock.read' | 'flock.manage' | 'log.write' | 'stock.read' | 'stock.manage'
+  | 'health.signs' | 'health.advise' | 'health.treat' | 'health.void'
   | 'sales' | 'finance' | 'team' | 'audit'
 
 const MATRIX: Record<Role, readonly Permission[]> = {
-  owner: ['farm.edit', 'flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'sales', 'finance', 'team', 'audit'],
-  manager: ['flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'sales'],
-  worker: ['flock.read', 'log.write'],
-  vet: ['flock.read'],
+  owner: ['farm.edit', 'flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales', 'finance', 'team', 'audit'],
+  manager: ['flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales'],
+  worker: ['flock.read', 'log.write', 'health.signs'],
+  vet: ['flock.read', 'health.signs', 'health.advise', 'health.treat'],
   buyer: [],
   sysadmin: [],
 }

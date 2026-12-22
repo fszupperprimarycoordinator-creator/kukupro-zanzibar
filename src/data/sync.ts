@@ -11,6 +11,8 @@ const clean = (r: AnyRow): AnyRow => {
   return rest as AnyRow
 }
 const PUSH_SIZE = 25
+/** Tells the server which tables this app can store. Raise it together with the database version. */
+const SCHEMA = 2
 
 // ---------------------------------------------------------------- queue rules
 
@@ -107,7 +109,7 @@ async function acknowledge(farmId: string, sent: Operation, r: PushResult): Prom
 async function pull(remote: Remote, farmId: string): Promise<void> {
   const key = `cursor:${farmId}`
   for (;;) {
-    const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: (await kvGet<number>(key)) ?? 0 })
+    const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: (await kvGet<number>(key)) ?? 0, p_schema: SCHEMA })
     await db.transaction('rw', db.tables, async () => {
       const waiting = await db.ops.where('farm_id').equals(farmId).toArray()
       for (const change of page.changes) {

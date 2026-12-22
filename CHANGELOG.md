@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 - 2026-12-22
+Phase 2, health.
+
+### Added
+- Medicines and vaccines given, with withdrawal periods from a label or vet
+- Block on selling birds or eggs during a withdrawal period, or a warning with a recorded reason if the owner chooses
+- Health calendar, signs of illness, vet's findings; the vet role can now record these
+- Stock lots with expiry warnings; vaccination and health register
+- Server migration `0004`; phones and backups from 0.1 are upgraded automatically
+
 ## 0.1.0 - 2026-12-22
 First working version: Phase 0 and the Phase 1 MVP.
 

@@ -7,7 +7,7 @@ Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is requ
 
 ## With sync
 1. Create a Supabase project. Consider the region: farm data and phone numbers are stored there.
-2. Run `supabase/migrations/0001`, `0002` and `0003` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
+2. Run `supabase/migrations/0001`, `0002`, `0003` and `0004` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
 3. Turn on phone login and connect an SMS provider that delivers to Tanzanian networks. Set a rate limit and a spending cap.
 4. Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, publish `dist/`, then check on real phones:
    - sign in as owner; create a farm; see it on a second phone
@@ -15,7 +15,7 @@ Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is requ
    - sign in as a worker and confirm other houses and money are not visible
 5. Never put the service-role key in this app or in any `VITE_` variable. `VITE_` values are public.
 
-**Updates:** publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it.
+**Updates:** run new migrations **first**, then publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it. Phones still on 0.1 keep syncing after `0004`, but do not receive health records and **do not block sales**, so update every phone.
 
 ## Backup and restore
 **One farm:** Settings > *Save backup file*, then *Restore a backup file* on another device. The file holds private prices and buyer details in plain text.
@@ -38,6 +38,7 @@ Prices change, so confirm them with the provider.
 No weather, maps, AI, mobile-money or messaging service is connected. Payments are recorded by hand.
 
 ## Approvals and reviews before real use
+- Veterinarian: how the app counts withdrawal days (after the last dose, sale from the following day) and its advice wording
 - Veterinarian or livestock officer: feed, space, mortality and laying figures
 - Fluent Kiswahili speaker, ideally from Zanzibar: all wording
 - The responsible Zanzibar authorities: the permit checklist, whose items are prompts and not legal advice

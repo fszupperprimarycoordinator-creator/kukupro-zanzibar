@@ -11,7 +11,7 @@ import type { EggLog, Expense, InventoryItem, Payment, Sale, SaleItem, StockMove
 const meta = { farm_id: 'f', created_at: '', updated_at: '', created_by: 'u', updated_by: 'u', version: 0 }
 const stock = (kind: StockMovement['kind'], kg: number, event_date: string, x: Partial<StockMovement> = {}): StockMovement => ({
   ...meta, id: crypto.randomUUID(), item_id: 'feed', kind, quantity_milli: toMilli(kg), event_date, entered_quantity: '', entered_unit: '', batch_id: null, log_id: null,
-  sale_id: null, egg_log_id: null, expense_id: null, lot: '', expiry_date: null, notes: '', reverses_id: null, ...x,
+  sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, lot: '', expiry_date: null, notes: '', reverses_id: null, ...x,
 })
 const expense = (id: string, amount_tzs: number, treatment: Expense['treatment'], x: Partial<Expense> = {}): Expense => ({
   ...meta, id, expense_date: '2026-01-05', category: 'other', description: '', supplier: '', amount_tzs, batch_id: null, treatment, reverses_id: null, ...x,
@@ -95,7 +95,7 @@ describe('stock', () => {
 })
 
 describe('finance', () => {
-  const sale = (id: string, total_tzs: number, status: Sale['status'] = 'final'): Sale => ({ ...meta, id, receipt_no: id, buyer_id: null, sale_date: '2026-01-10', due_date: null, charges_tzs: 0, total_tzs, delivery: '', notes: '', status, void_reason: '' })
+  const sale = (id: string, total_tzs: number, status: Sale['status'] = 'final'): Sale => ({ ...meta, id, receipt_no: id, buyer_id: null, sale_date: '2026-01-10', due_date: null, charges_tzs: 0, total_tzs, delivery: '', notes: '', status, void_reason: '', withdrawal_note: '' })
   const line = (sale_id: string, line_total_tzs: number): SaleItem => ({ ...meta, id: crypto.randomUUID(), sale_id, product: 'live_bird', description: '', batch_id: 'b', item_id: null, quantity_milli: 1000, unit: 'bird', eggs_per_unit: null, birds: 1, unit_price_tzs: line_total_tzs, discount_tzs: 0, line_total_tzs })
   const feed: InventoryItem = { ...meta, id: 'feed', name: 'Feed', category: 'feed', base_unit: 'kg', pack_name: 'bag', pack_size_milli: 50_000, reorder_level_milli: 0, active: true }
   const data: FinanceData = {

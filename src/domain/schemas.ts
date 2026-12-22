@@ -41,7 +41,10 @@ export const farm = z.object({
   production_system: z.enum(['intensive', 'semi_intensive', 'free_range']),
   water_available: z.boolean(), electricity_available: z.boolean(),
   planned_start: date.nullable(),
-  mortality_alert_pct: pct, is_demo: z.boolean(),
+  mortality_alert_pct: pct,
+  /** What happens when someone sells during a withdrawal period. Files from before 0.2 have no value. */
+  withdrawal_policy: z.enum(['block', 'warn']).default('block'),
+  is_demo: z.boolean(),
 })
 export const membership = z.object({
   ...base,
@@ -94,7 +97,7 @@ export const stockMovement = z.object({
   item_id: uuid, kind: z.enum(STOCK_KINDS), quantity_milli: positive, event_date: date,
   entered_quantity: text(40), entered_unit: text(40),
   batch_id: uuid.nullable(), log_id: uuid.nullable(), sale_id: uuid.nullable(),
-  egg_log_id: uuid.nullable(), expense_id: uuid.nullable(),
+  egg_log_id: uuid.nullable(), expense_id: uuid.nullable(), treatment_id: uuid.nullable().default(null),
   lot: text(80), expiry_date: date.nullable(), notes: text(1000), reverses_id: uuid.nullable(),
 })
 export const buyer = z.object({
@@ -107,6 +110,8 @@ export const sale = z.object({
   receipt_no: z.string().min(1).max(40), buyer_id: uuid.nullable(), sale_date: date, due_date: date.nullable(),
   charges_tzs: money, total_tzs: money, delivery: text(500), notes: text(1000),
   status: z.enum(['final', 'void']), void_reason: text(500),
+  /** Why a sale went ahead during a withdrawal period (only when the farm allows it). Never printed for the buyer. */
+  withdrawal_note: text(500).default(''),
 })
 export const PRODUCTS = ['live_bird', 'dressed_bird', 'spent_hen', 'eggs', 'manure', 'other'] as const
 export const saleItem = z.object({
@@ -168,6 +173,37 @@ export type BudgetAssumptions = z.infer<typeof budgetAssumptions>
 export const budget = z.object({
   ...base, name, start_date: date, assumptions: budgetAssumptions, active: z.boolean(),
 })
+export const SYMPTOMS = ['sudden_death', 'less_feed', 'less_water', 'weak', 'breathing', 'diarrhoea', 'swelling', 'skin', 'lame', 'nervous', 'egg_drop', 'other'] as const
+/** Signs seen by anyone, or a professional's findings. Signs and diagnosis are kept in separate fields. */
+export const healthEvent = z.object({
+  ...base,
+  batch_id: uuid, event_date: date, kind: z.enum(['signs', 'professional']), severity: z.enum(['mild', 'moderate', 'severe']),
+  symptoms: z.array(z.enum(SYMPTOMS)).max(SYMPTOMS.length), affected_birds: count.nullable(), isolated: z.boolean(), notes: text(2000),
+  professional: text(120), credentials: text(200), diagnosis: text(500), plan: text(2000),
+  status: z.enum(['active', 'void']), void_reason: text(500),
+}).refine((e) => (e.kind === 'professional' ? e.professional !== '' : e.professional === '' && e.diagnosis === '' && e.plan === ''), { message: 'professional_needed', path: ['professional'] })
+export const WITHDRAWAL_RULES = ['days', 'unknown', 'never'] as const
+const withdrawalDays = z.number().int().min(0).max(1000).nullable()
+/** A medicine or vaccine that was given. */
+export const treatment = z.object({
+  ...base,
+  batch_id: uuid, category: z.enum(['medicine', 'vaccine']), product: name, purpose: text(300),
+  start_date: date, last_date: date, dose: text(500), given_by: text(120), lot: text(80), expiry_date: date.nullable(), reaction: text(1000),
+  item_id: uuid.nullable(),
+  meat_rule: z.enum(WITHDRAWAL_RULES), meat_days: withdrawalDays, egg_rule: z.enum(WITHDRAWAL_RULES), egg_days: withdrawalDays,
+  /** Where the withdrawal periods come from, and which label or person. */
+  source: z.enum(['label', 'vet', 'unknown']), source_ref: text(200),
+  status: z.enum(['active', 'void']), void_reason: text(500),
+}).refine((t) => t.last_date >= t.start_date, { message: 'treatment_dates', path: ['last_date'] })
+  .refine((t) => (t.meat_rule === 'days') === (t.meat_days !== null) && (t.egg_rule === 'days') === (t.egg_days !== null), { message: 'withdrawal_days', path: ['meat_days'] })
+  .refine((t) => (t.meat_rule === 'unknown' && t.egg_rule === 'unknown') || (t.source !== 'unknown' && t.source_ref !== ''), { message: 'withdrawal_needs_source', path: ['source_ref'] })
+/** The health calendar. Dates and products come from the farm's own programme; the app suggests none. */
+export const healthPlan = z.object({
+  ...base,
+  batch_id: uuid, kind: z.enum(['vaccine', 'medicine', 'check']), title: name, due_date: date,
+  protocol_ref: text(300), responsible: text(120), notes: text(1000),
+  status: z.enum(['planned', 'done', 'cancelled']), done_date: date.nullable(), treatment_id: uuid.nullable(),
+}).refine((p) => p.kind === 'check' || p.protocol_ref !== '', { message: 'protocol_needed', path: ['protocol_ref'] })
 export const auditEvent = z.object({
   ...base, action: z.string().max(60), table_name: z.string().max(60), record_id: uuid,
   reason: text(500), before: z.unknown(), after: z.unknown(),
@@ -179,6 +215,7 @@ export const SCHEMAS = {
   inventory_items: inventoryItem, inventory_movements: stockMovement,
   buyers: buyer, sales: sale, sale_items: saleItem, expenses: expense, payments: payment,
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
+  treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
 } as const
 export type TableName = keyof typeof SCHEMAS
 export type Row<T extends TableName> = z.infer<(typeof SCHEMAS)[T]>
@@ -187,6 +224,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
+  'treatment_records', 'health_events', 'vaccination_events',
 ])
 
 export type Farm = Row<'farms'>
@@ -205,4 +243,7 @@ export type Expense = Row<'expenses'>
 export type Payment = Row<'payments'>
 export type Budget = Row<'budget_versions'>
 export type BudgetLine = Row<'budget_line_items'>
+export type Treatment = Row<'treatment_records'>
+export type HealthEvent = Row<'health_events'>
+export type HealthPlan = Row<'vaccination_events'>
 export type AuditEvent = Row<'audit_events'>

@@ -16,10 +16,12 @@ Sync runs on opening the app, on reconnecting, on returning to it, after each sa
 | Both record deaths, sales or feed | Both are kept |
 | Both edit the same record (e.g. a house) | The second phone sees both versions and chooses *mine* or *theirs*. Nothing is overwritten silently. |
 | Both sell the last birds offline | The first to reach the server wins. The second is refused with the reason and can be undone. |
+| One phone records a medicine while another, offline, sells from that flock | Both are kept, and the sale is shown as urgent: *sold during a withdrawal period* |
 | Something depends on a refused record | It waits until that is settled; unrelated work continues |
 | A person is removed from the team | The farm is cleared from their phone at the next sync |
 
 ## Limits
+- **The withdrawal block only knows what has reached the phone.** Sync before selling, especially when someone else treats the birds.
 - Unsent records exist only on that phone. If it is lost first, they are lost. Settings > Backup saves a file.
 - The browser may delete stored data when the phone is very full. Installing the app lowers this risk.
 - Two phones that both log the same round for the same flock create two logs, and deaths are added. Agree who records each house.

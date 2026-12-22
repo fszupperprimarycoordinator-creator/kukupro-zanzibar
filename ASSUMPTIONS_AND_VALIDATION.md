@@ -19,6 +19,13 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 
 **To verify:** a veterinarian or livestock officer reviews each figure. Then edit it in the app, enter the source and set its confidence. A line cannot be marked as a supplier quote without a source and date.
 
+## Health: what the app does and does not decide
+- It suggests **no** vaccine, medicine, dose, date or withdrawal period. Each comes from what someone types, with its source.
+- An empty withdrawal period means *not known* and blocks sales. It never means zero.
+- My choices, for a vet to confirm: days start the day after the last dose; eggs laid from the first dose to the end of the period are withheld for good; mixing treated birds into a flock restricts that whole flock.
+- It cannot detect a medicine nobody recorded, wrong days copied from a label, or medicated feed that was not entered as a treatment.
+- Also mine: calendar reminders 7 days ahead, expiry warnings 30 days ahead, and severe signs shown for 7 days unless a vet's findings are recorded.
+
 ## How results are defined
 | Figure | Definition |
 |---|---|
@@ -38,6 +45,7 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - Only the owner sees wages, expenses, budget and profit; managers do not.
 - Deaths, sales and stock cannot be edited, only corrected with a reason.
 - Cracked, dirty and rejected eggs do not enter stock; only the rest can be sold as eggs.
+- Selling during a withdrawal period is never allowed, unless the owner changes it in farm settings.
 - The app opens in Kiswahili.
 
 ## Not verified

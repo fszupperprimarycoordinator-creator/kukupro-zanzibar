@@ -1,12 +1,13 @@
 import { db, newId, perform, type Actor, type Fields, type Work } from './db'
 import { AppError } from '../domain/errors'
 import { defaultAssumptions, defaultLines, resizedLines } from '../domain/budget'
-import { today } from '../domain/dates'
+import { addDays, today } from '../domain/dates'
 import { firstNegativeDate, liveBirds, saleableEggs } from '../domain/flock'
 import { invoiceTotal, lineTotal, saleBalance, paidAmount } from '../domain/finance'
 import { stockOnHand } from '../domain/inventory'
+import { BIRD_PRODUCTS, heldByFlock, heldEggs, isEggItem, restrictionOn, type HealthRecords, type Restriction } from '../domain/health'
 import { formatQty, toMilli } from '../domain/units'
-import { GROUPS, type Batch, type BirdMovement, type EggLog, type Expense, type Group, type Payment, type Sale, type StockMovement } from '../domain/schemas'
+import { GROUPS, type Batch, type BirdMovement, type EggLog, type Expense, type Group, type Payment, type Sale, type StockMovement, type Treatment } from '../domain/schemas'
 
 // ---------------------------------------------------------------- helpers
 
@@ -36,12 +37,16 @@ async function addBirds(w: Work, rows: NewBird[]): Promise<BirdMovement[]> {
 type NewStock = Pick<Fields<'inventory_movements'>, 'item_id' | 'kind' | 'quantity_milli' | 'event_date'> & Partial<Fields<'inventory_movements'>>
 function addStock(w: Work, r: NewStock): StockMovement {
   return w.insert('inventory_movements', {
-    entered_quantity: '', entered_unit: '', batch_id: null, log_id: null, sale_id: null, egg_log_id: null, expense_id: null,
+    entered_quantity: '', entered_unit: '', batch_id: null, log_id: null, sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null,
     lot: '', expiry_date: null, notes: '', reverses_id: null, ...r,
   })
 }
 async function eggItem(farmId: string) {
-  return (await db.inventory_items.where('farm_id').equals(farmId).toArray()).find((i) => i.category === 'produce' && i.base_unit === 'egg')
+  return (await db.inventory_items.where('farm_id').equals(farmId).toArray()).find(isEggItem)
+}
+async function healthRecords(farmId: string): Promise<HealthRecords> {
+  const [treatments, birds, stock] = await Promise.all([db.treatment_records, db.bird_movements, db.inventory_movements].map((t) => t.where('farm_id').equals(farmId).toArray()))
+  return { treatments, birds, stock } as unknown as HealthRecords
 }
 async function activeBatch(id: string): Promise<Batch> {
   const b = await db.flock_batches.get(id)
@@ -52,7 +57,7 @@ async function activeBatch(id: string): Promise<Batch> {
 
 // ---------------------------------------------------------------- farm set-up
 
-export interface FarmDraft extends Omit<Fields<'farms'>, 'timezone' | 'currency' | 'mortality_alert_pct' | 'is_demo'> {
+export interface FarmDraft extends Omit<Fields<'farms'>, 'timezone' | 'currency' | 'mortality_alert_pct' | 'withdrawal_policy' | 'is_demo'> {
   birds: Record<Group, number>
   houseNames: Record<Group, string>
   labels: { eggs: string; feeds: string[]; budget: string; bag: string; tray: string }
@@ -63,7 +68,7 @@ export async function createFarm(userId: string, d: FarmDraft, options: { demo?:
   const { birds, houseNames, labels, ...farm } = d
   if (GROUPS.every((g) => birds[g] === 0)) throw new AppError('no_birds_planned')
   await perform({ userId, farmId }, 'create_farm', async (w) => {
-    w.insert('farms', { ...farm, timezone: 'Africa/Dar_es_Salaam', currency: 'TZS', mortality_alert_pct: 0.5, is_demo: options.demo ?? false }, farmId)
+    w.insert('farms', { ...farm, timezone: 'Africa/Dar_es_Salaam', currency: 'TZS', mortality_alert_pct: 0.5, withdrawal_policy: 'block', is_demo: options.demo ?? false }, farmId)
     const year = (farm.planned_start ?? today()).slice(2, 4)
     const assumptions = defaultAssumptions(birds)
     for (const g of GROUPS) {
@@ -250,7 +255,7 @@ export const reverseEggs = (a: Actor, id: string, reasonText: string) => perform
 function reverseStockRow(w: Work, m: StockMovement, notes: string): void {
   addStock(w, {
     item_id: m.item_id, kind: m.kind, quantity_milli: m.quantity_milli, event_date: m.event_date, entered_quantity: m.entered_quantity, entered_unit: m.entered_unit,
-    batch_id: m.batch_id, log_id: m.log_id, sale_id: m.sale_id, egg_log_id: m.egg_log_id, expense_id: m.expense_id, lot: m.lot, expiry_date: m.expiry_date, notes, reverses_id: m.id,
+    batch_id: m.batch_id, log_id: m.log_id, sale_id: m.sale_id, egg_log_id: m.egg_log_id, expense_id: m.expense_id, treatment_id: m.treatment_id ?? null, lot: m.lot, expiry_date: m.expiry_date, notes, reverses_id: m.id,
   })
 }
 export const saveItem = (a: Actor, id: string | null, f: Fields<'inventory_items'>) => perform(a, 'save_item', async (w) => {
@@ -298,6 +303,7 @@ export const reverseStock = (a: Actor, id: string, reasonText: string) => perfor
   if (!m || m.reverses_id) throw new AppError('not_found')
   if (m.sale_id) throw new AppError('void_the_sale')
   if (m.egg_log_id) throw new AppError('correct_the_eggs')
+  if (m.treatment_id) throw new AppError('void_the_treatment')
   if ((await db.inventory_movements.where('item_id').equals(m.item_id).toArray()).some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
   reverseStockRow(w, m, reason)
   if (m.expense_id) await reverseExpenseRows(w, m.expense_id)
@@ -357,8 +363,13 @@ export interface SaleLineInput {
 export interface SaleInput {
   id: string; buyerId: string | null; date: string; dueDate: string | null; lines: SaleLineInput[]
   charges: number; paid: number; method: Payment['method']; reference: string; delivery: string; notes: string
+  /** Reason for selling during a withdrawal period; only used when the farm's rule is "warn". */
+  withdrawalReason?: string
 }
-const BIRD_PRODUCTS = new Set(['live_bird', 'dressed_bird', 'spent_hen'])
+/** Names the reason a sale is restricted, for the person at the till. */
+export function restrictionError(r: Restriction, flock: string): AppError {
+  return new AppError(`withdrawal_${r.rule}`, { flock, product: r.treatment.product, until: r.until ?? '' })
+}
 export function receiptNumber(id: string, date: string): string {
   return `${date.slice(2).replaceAll('-', '')}-${id.slice(0, 6).toUpperCase()}`
 }
@@ -375,33 +386,65 @@ export const createSale = (a: Actor, i: SaleInput) => perform(a, 'sale', async (
   const total = invoiceTotal(totals, i.charges)
   if (i.paid > total) throw new AppError('payment_too_big', { balance: total })
   if (i.paid < total && !i.buyerId) throw new AppError('credit_needs_buyer')
-  w.insert('sales', { receipt_no: receiptNumber(i.id, i.date), buyer_id: i.buyerId, sale_date: i.date, due_date: i.dueDate, charges_tzs: i.charges, total_tzs: total, delivery: i.delivery, notes: i.notes, status: 'final', void_reason: '' }, i.id)
-  const birds: NewBird[] = []
+
   const eggs = await eggItem(a.farmId)
-  let eggsNeeded = 0
-  for (const [n, l] of i.lines.entries()) {
-    const isBird = BIRD_PRODUCTS.has(l.product)
-    if (isBird && (!l.batchId || l.birds < 1)) throw new AppError('bird_sale_needs_batch')
+  const isBird = (l: SaleLineInput) => BIRD_PRODUCTS.has(l.product)
+  const eggMilli = (l: SaleLineInput) => (l.product === 'eggs' ? l.quantityMilli * l.eggsPerUnit! : 0)
+  for (const l of i.lines) {
+    if (isBird(l) && (!l.batchId || l.birds < 1)) throw new AppError('bird_sale_needs_batch')
     if (l.product === 'eggs' && (!l.eggsPerUnit || !eggs)) throw new AppError('eggs_per_unit')
-    if (isBird) await activeBatch(l.batchId!)
+  }
+
+  // Withdrawal periods: refuse, or require a recorded reason if the farm's rule is "warn".
+  const health = await healthRecords(a.farmId)
+  const reason = i.withdrawalReason?.trim() ?? ''
+  const mayOverride = (await db.farms.get(a.farmId))?.withdrawal_policy === 'warn'
+  let overridden = false
+  const restricted = (error: AppError) => {
+    if (!mayOverride) throw error
+    if (!reason) throw new AppError('withdrawal_reason')
+    overridden = true
+  }
+  for (const l of i.lines.filter(isBird)) {
+    const batch = await activeBatch(l.batchId!)
+    const r = restrictionOn(batch.id, 'meat', i.date, health)
+    if (r) restricted(restrictionError(r, batch.code))
+  }
+  const eggsNeeded = i.lines.reduce((s, l) => s + eggMilli(l), 0)
+  const held = eggsNeeded > 0 ? heldByFlock(health) : []
+  let safe = 0
+  if (eggsNeeded > 0) {
+    const available = stockOnHand(health.stock.filter((m) => m.item_id === eggs!.id))
+    if (eggsNeeded > available) throw new AppError('not_enough_eggs', { available: formatQty(Math.max(0, available)) })
+    const heldTotal = held.reduce((s, h) => s + h.milli, 0)
+    safe = Math.max(0, available - heldTotal)
+    if (eggsNeeded > safe) restricted(new AppError('withdrawal_eggs', { available: formatQty(safe), held: formatQty(heldTotal) }))
+  }
+
+  w.insert('sales', { receipt_no: receiptNumber(i.id, i.date), buyer_id: i.buyerId, sale_date: i.date, due_date: i.dueDate, charges_tzs: i.charges, total_tzs: total, delivery: i.delivery, notes: i.notes, status: 'final', void_reason: '', withdrawal_note: overridden ? reason : '' }, i.id)
+  const birds: NewBird[] = []
+  for (const [n, l] of i.lines.entries()) {
     w.insert('sale_items', {
       sale_id: i.id, product: l.product, description: l.description, batch_id: l.batchId, item_id: l.product === 'eggs' ? eggs!.id : null,
-      quantity_milli: l.quantityMilli, unit: l.unit, eggs_per_unit: l.product === 'eggs' ? l.eggsPerUnit : null, birds: isBird ? l.birds : 0,
+      quantity_milli: l.quantityMilli, unit: l.unit, eggs_per_unit: l.product === 'eggs' ? l.eggsPerUnit : null, birds: isBird(l) ? l.birds : 0,
       unit_price_tzs: l.unitPrice, discount_tzs: l.discount, line_total_tzs: totals[n]!,
     })
-    if (isBird) birds.push({ batch_id: l.batchId!, kind: 'sale', quantity: l.birds, event_date: i.date, sale_id: i.id })
-    if (l.product === 'eggs') {
-      const eggMilli = l.quantityMilli * l.eggsPerUnit!
-      eggsNeeded += eggMilli
-      addStock(w, { item_id: eggs!.id, kind: 'sale', quantity_milli: eggMilli, event_date: i.date, entered_quantity: formatQty(l.quantityMilli), entered_unit: l.unit, sale_id: i.id, batch_id: l.batchId })
+    if (isBird(l)) birds.push({ batch_id: l.batchId!, kind: 'sale', quantity: l.birds, event_date: i.date, sale_id: i.id })
+    let left = eggMilli(l)
+    const takeEggs = (most: number, batchId: string | null) => {
+      const quantity = Math.min(left, most)
+      if (quantity <= 0) return 0
+      addStock(w, { item_id: eggs!.id, kind: 'sale', quantity_milli: quantity, event_date: i.date, entered_quantity: formatQty(l.quantityMilli), entered_unit: l.unit, sale_id: i.id, batch_id: batchId })
+      left -= quantity
+      return quantity
     }
-  }
-  if (eggsNeeded > 0) {
-    const available = stockOnHand(await db.inventory_movements.where('item_id').equals(eggs!.id).toArray())
-    if (eggsNeeded > available) throw new AppError('not_enough_eggs', { available: formatQty(Math.max(0, available)) })
+    safe -= takeEggs(safe, null)
+    // Held eggs sold knowingly carry their flock, so they stop counting as held.
+    for (const h of held) h.milli -= takeEggs(h.milli, h.batchId)
   }
   await addBirds(w, birds)
   if (i.paid > 0) addPaymentRow(w, { direction: 'in', sale_id: i.id, amount_tzs: i.paid, payment_date: i.date, method: i.method, reference: i.reference })
+  if (overridden) w.audit('sale_in_withdrawal', 'sales', i.id, reason, null, null)
   return i.id
 })
 
@@ -470,4 +513,132 @@ export const saveMember = (a: Actor, id: string | null, f: Omit<Fields<'farm_mem
   const before = await db.farm_memberships.get(id)
   if (!before) throw new AppError('not_found')
   w.update('farm_memberships', before, f)
+})
+
+// ---------------------------------------------------------------- health
+
+export const recordHealthEvent = (a: Actor, f: Omit<Fields<'health_events'>, 'status' | 'void_reason'>) => perform(a, 'health_event', async (w) => {
+  await notFuture(a, f.event_date)
+  await activeBatch(f.batch_id)
+  if (f.kind === 'signs' && f.symptoms.length === 0 && !f.notes.trim()) throw new AppError('health_empty')
+  return w.insert('health_events', { ...f, status: 'active', void_reason: '' }).id
+})
+export const voidHealthEvent = (a: Actor, id: string, reasonText: string) => perform(a, 'void_health', async (w) => {
+  const reason = needReason(reasonText)
+  const e = await db.health_events.get(id)
+  if (!e) throw new AppError('not_found')
+  if (e.status === 'void') throw new AppError('already_corrected')
+  w.update('health_events', e, { status: 'void', void_reason: reason })
+  w.audit('void_health', 'health_events', id, reason, null, null)
+})
+
+export type Withdrawal = Pick<Treatment, 'meat_rule' | 'meat_days' | 'egg_rule' | 'egg_days' | 'source' | 'source_ref'>
+export interface TreatmentInput extends Withdrawal {
+  batchId: string; category: Treatment['category']; product: string; purpose: string; startDate: string; lastDate: string
+  dose: string; givenBy: string; lot: string; expiryDate: string | null; reaction: string
+  /** Stock used, if the product is kept in stock. */
+  used: { itemId: string; quantityMilli: number; entered: string } | null
+  /** The calendar entry this completes, and when to repeat it. */
+  planId: string | null; nextDue: string | null
+}
+const MAX_COURSE_DAYS = 90
+export const recordTreatment = (a: Actor, i: TreatmentInput) => perform(a, 'treatment', async (w) => {
+  await notFuture(a, i.startDate)
+  await activeBatch(i.batchId)
+  if (i.lastDate > addDays(i.startDate, MAX_COURSE_DAYS)) throw new AppError('course_too_long', { days: MAX_COURSE_DAYS })
+  const t = w.insert('treatment_records', {
+    batch_id: i.batchId, category: i.category, product: i.product, purpose: i.purpose, start_date: i.startDate, last_date: i.lastDate, dose: i.dose, given_by: i.givenBy,
+    lot: i.lot, expiry_date: i.expiryDate, reaction: i.reaction, item_id: i.used?.itemId ?? null,
+    meat_rule: i.meat_rule, meat_days: i.meat_days, egg_rule: i.egg_rule, egg_days: i.egg_days, source: i.source, source_ref: i.source_ref, status: 'active', void_reason: '',
+  })
+  if (i.used) {
+    const item = await db.inventory_items.get(i.used.itemId)
+    if (!item) throw new AppError('not_found')
+    addStock(w, { item_id: item.id, kind: 'issue', quantity_milli: i.used.quantityMilli, event_date: i.startDate, entered_quantity: i.used.entered, entered_unit: item.base_unit, batch_id: i.batchId, treatment_id: t.id, lot: i.lot, expiry_date: i.expiryDate })
+  }
+  if (i.planId) await completePlan(w, i.planId, i.startDate, t.id, i.nextDue)
+  return t.id
+})
+/** Fills in a period that was unknown. A period already entered can only be changed by cancelling the record, with a reason. */
+export const setWithdrawal = (a: Actor, id: string, f: Withdrawal) => perform(a, 'set_withdrawal', async (w) => {
+  const t = await db.treatment_records.get(id)
+  if (!t || t.status === 'void') throw new AppError('not_found')
+  const changes: Partial<Withdrawal> = { source: f.source, source_ref: f.source_ref }
+  if (t.meat_rule === 'unknown') Object.assign(changes, { meat_rule: f.meat_rule, meat_days: f.meat_days })
+  if (t.egg_rule === 'unknown') Object.assign(changes, { egg_rule: f.egg_rule, egg_days: f.egg_days })
+  if (t.meat_rule !== 'unknown' && t.egg_rule !== 'unknown') throw new AppError('already_corrected')
+  // The earlier source still explains the earlier period, so keep both.
+  if (t.source !== 'unknown') Object.assign(changes, { source_ref: `${t.source_ref}; ${f.source_ref}`.slice(0, 200) })
+  const pick = (x: Withdrawal) => ({ meat: x.meat_days ?? x.meat_rule, egg: x.egg_days ?? x.egg_rule, source: x.source, ref: x.source_ref })
+  const after = w.update('treatment_records', t, changes)
+  w.audit('set_withdrawal', 'treatment_records', id, f.source_ref, pick(t), pick(after))
+})
+/** Cancels a wrongly entered treatment. This lifts its sales restriction, so a reason is kept. */
+export const voidTreatment = (a: Actor, id: string, reasonText: string) => perform(a, 'void_treatment', async (w) => {
+  const reason = needReason(reasonText)
+  const t = await db.treatment_records.get(id)
+  if (!t) throw new AppError('not_found')
+  if (t.status === 'void') throw new AppError('already_corrected')
+  const after = w.update('treatment_records', t, { status: 'void', void_reason: reason })
+  const moves = await db.inventory_movements.where('farm_id').equals(a.farmId).toArray()
+  for (const m of moves.filter((x) => x.treatment_id === id && !x.reverses_id)) reverseStockRow(w, m, reason)
+  const plan = (await db.vaccination_events.where('batch_id').equals(t.batch_id).toArray()).find((p) => p.treatment_id === id)
+  if (plan) w.update('vaccination_events', plan, { status: 'planned', done_date: null, treatment_id: null })
+  w.audit('void_treatment', 'treatment_records', id, reason, t, after)
+})
+
+export const savePlan = (a: Actor, id: string | null, f: Omit<Fields<'vaccination_events'>, 'status' | 'done_date' | 'treatment_id'>) => perform(a, 'health_plan', async (w) => {
+  if (!id) return void w.insert('vaccination_events', { ...f, status: 'planned', done_date: null, treatment_id: null })
+  const before = await db.vaccination_events.get(id)
+  if (!before || before.status !== 'planned') throw new AppError('not_found')
+  w.update('vaccination_events', before, f)
+})
+async function completePlan(w: Work, id: string, date: string, treatmentId: string | null, nextDue: string | null): Promise<void> {
+  const p = await db.vaccination_events.get(id)
+  if (!p || p.status !== 'planned') throw new AppError('already_corrected')
+  w.update('vaccination_events', p, { status: 'done', done_date: date, treatment_id: treatmentId })
+  if (nextDue) {
+    if (nextDue <= date) throw new AppError('next_due_past')
+    w.insert('vaccination_events', { batch_id: p.batch_id, kind: p.kind, title: p.title, due_date: nextDue, protocol_ref: p.protocol_ref, responsible: p.responsible, notes: p.notes, status: 'planned', done_date: null, treatment_id: null })
+  }
+}
+/** Completes a check. Vaccines and medicines are completed by recording what was given. */
+export const finishCheck = (a: Actor, id: string, date: string, nextDue: string | null) => perform(a, 'health_plan', async (w) => {
+  await notFuture(a, date)
+  if ((await db.vaccination_events.get(id))?.kind !== 'check') throw new AppError('record_treatment')
+  await completePlan(w, id, date, null, nextDue)
+})
+export const cancelPlan = (a: Actor, id: string, reasonText: string) => perform(a, 'cancel_plan', async (w) => {
+  const reason = needReason(reasonText)
+  const p = await db.vaccination_events.get(id)
+  if (!p || p.status !== 'planned') throw new AppError('not_found')
+  w.update('vaccination_events', p, { status: 'cancelled' })
+  w.audit('cancel_plan', 'vaccination_events', id, reason, null, null)
+})
+
+/** Removes held eggs from stock as discarded. */
+export const discardHeldEggs = (a: Actor, i: { batchId: string; quantity: number; date: string; notes: string }) => perform(a, 'discard_eggs', async (w) => {
+  await notFuture(a, i.date)
+  const eggs = await eggItem(a.farmId)
+  if (!eggs) throw new AppError('not_found')
+  const held = heldEggs(i.batchId, await healthRecords(a.farmId))
+  if (i.quantity < 1 || toMilli(i.quantity) > held) throw new AppError('not_that_many_held', { held: formatQty(held) })
+  addStock(w, { item_id: eggs.id, kind: 'wastage', quantity_milli: toMilli(i.quantity), event_date: i.date, entered_quantity: String(i.quantity), entered_unit: 'egg', batch_id: i.batchId, notes: i.notes })
+})
+/**
+ * Held eggs already left stock without being recorded as such, for example sold
+ * on a phone that had not heard of the treatment. Attributes them to the flock
+ * with a reason; the stock total does not change.
+ */
+export const explainMissingEggs = (a: Actor, i: { batchId: string; quantity: number; reason: string }) => perform(a, 'explain_eggs', async (w) => {
+  const reason = needReason(i.reason)
+  const eggs = await eggItem(a.farmId)
+  const r = await healthRecords(a.farmId)
+  if (!eggs) throw new AppError('not_found')
+  const missing = Math.min(heldEggs(i.batchId, r), heldByFlock(r).reduce((s, h) => s + h.milli, 0) - Math.max(0, stockOnHand(r.stock.filter((m) => m.item_id === eggs.id))))
+  if (i.quantity < 1 || toMilli(i.quantity) > missing) throw new AppError('not_that_many_held', { held: formatQty(Math.max(0, missing)) })
+  const row = { item_id: eggs.id, quantity_milli: toMilli(i.quantity), event_date: await farmToday(a), notes: reason }
+  const out = addStock(w, { ...row, kind: 'adjust_out', batch_id: i.batchId })
+  addStock(w, { ...row, kind: 'adjust_in' })
+  w.audit('explain_eggs', 'inventory_movements', out.id, reason, null, { eggs: i.quantity })
 })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { go, read, useAction, useApp, useCan, useForm } from '../app-context'
 import { Badge, Button, Card, Check, CorrectSheet, DataTable, Empty, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
+import { WithdrawalNotes } from './Health'
 import { CountLine } from '../charts'
 import * as c from '../../data/commands'
 import { addDays, daysBetween } from '../../domain/dates'
@@ -107,10 +108,12 @@ export function Flock({ id }: { id: string }) {
   return <Page title={b.code} back="/flocks" actions={<>
     {b.status === 'planned' && can('flock.manage') && <Button kind="primary" onClick={() => setOpen('arrival')}>{t('flock.arrival')}</Button>}
     {b.status === 'active' && can('log.write') && <LinkButton kind="primary" to={`/log/${id}`}>{t('home.log_now')}</LinkButton>}
+    {b.status === 'active' && <LinkButton to={`/health/${id}`}>{t('hl.link')}</LinkButton>}
     {b.status === 'active' && can('sales') && <LinkButton to={`/sale/new/${id}`}>{t('sale.new')}</LinkButton>}
     {can('flock.manage') && <Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button>}
   </>}>
     <p className={`g-${b.production_group}`}><i className="dot" />{t(`grp.${b.production_group}`)} · {data.houses.find((h) => h.id === b.house_id)?.name} · <Badge tone={b.status === 'active' ? 'good' : 'plain'}>{t(`flock.status.${b.status}`)}</Badge></p>
+    <WithdrawalNotes batchId={id} />
     {b.status === 'planned' ? <Card><dl className="money-lines"><div><dt>{t('flock.ordered')}</dt><dd>{formatInt(b.birds_ordered)}</dd></div><div><dt>{t('flock.extra')}</dt><dd>{formatInt(b.extra_birds)}</dd></div><div><dt>{t('flock.planned_arrival')}</dt><dd>{date(b.arrival_date)}</dd></div></dl></Card> : <>
       <dl className="stats">
         <Stat label={t('home.live')} value={formatInt(live)} sub={`${t('flock.arrived')}: ${date(b.arrival_date)}`} />
@@ -152,6 +155,7 @@ function Transfer({ batch, onClose }: { batch: Batch; onClose: () => void }) {
   const others = data.batches.filter((b) => b.status === 'active' && b.id !== batch.id)
   const { f, set } = useForm({ to: others[0]?.id ?? '', quantity: '', date: today, notes: '' })
   return <Sheet title={`${t('flock.transfer')}: ${batch.code}`} onClose={onClose}><form onSubmit={(e) => { e.preventDefault(); void run(() => c.transferBirds(actor, { from: batch.id, to: read.text(f.to, t('flock.to_batch')), quantity: read.int(f.quantity, t('f.quantity')), date: read.date(f.date, t('f.date')), notes: f.notes })).then((ok) => ok && onClose()) }}>
+    <WithdrawalNotes batchId={batch.id} />
     <Select label={t('flock.to_batch')} value={f.to} onChange={set('to')} options={others.length ? others.map((b) => [b.id, b.code] as const) : [['', t('f.none')]]} />
     <div className="two"><NumField label={t('f.quantity')} value={f.quantity} onChange={set('quantity')} /><TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /></div>
     <TextField optional label={t('f.notes')} value={f.notes} onChange={set('notes')} /><FormFoot onCancel={onClose} busy={busy} error={error} />

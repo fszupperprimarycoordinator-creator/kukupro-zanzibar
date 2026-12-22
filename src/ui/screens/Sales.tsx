@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { go, read, useAction, useApp, useForm } from '../app-context'
+import { errorText, go, read, useAction, useApp, useForm } from '../app-context'
 import { Badge, Button, Card, Choice, CorrectSheet, DataTable, Empty, ErrorLine, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
 import * as c from '../../data/commands'
 import { newId } from '../../data/db'
@@ -7,6 +7,7 @@ import { invoiceTotal, lineTotal, saleBalance } from '../../domain/finance'
 import { liveBirds } from '../../domain/flock'
 import { stockOnHand } from '../../domain/inventory'
 import { formatInt, formatQty, formatTzs, parseNumber, toMilli } from '../../domain/units'
+import { heldByFlock, restrictionOn } from '../../domain/health'
 import { AppError } from '../../domain/errors'
 import { PRODUCTS, type Buyer, type Payment, type Sale } from '../../domain/schemas'
 import { receiptText } from '../../reports/build'
@@ -46,7 +47,7 @@ const UNITS_FOR: Record<Line['product'], Line['unit'][]> = { live_bird: ['bird',
 const isBird = (p: Line['product']) => p === 'live_bird' || p === 'dressed_bird' || p === 'spent_hen'
 
 export function NewSale({ batchId }: { batchId?: string }) {
-  const { t, data, actor, today, notify } = useApp()
+  const { t, lang, data, actor, today, notify } = useApp()
   const methods = useMethods()
   const { busy, error, run } = useAction(t)
   const [id] = useState(newId)
@@ -54,12 +55,22 @@ export function NewSale({ batchId }: { batchId?: string }) {
   const active = data.batches.filter((b) => b.status === 'active')
   const eggs = data.items.find((i) => i.category === 'produce')
   const blank = (): Line => ({ product: batchId ? 'live_bird' : 'eggs', batch: batchId ?? active[0]?.id ?? '', qty: '', birds: '', unit: batchId ? 'bird' : 'tray', perTray: eggs?.pack_size_milli ? formatQty(eggs.pack_size_milli) : '30', price: '', discount: '', description: '' })
-  const { f, set } = useForm({ lines: [blank()], buyer: '', date: today, due: '', charges: '', paid: null as string | null, method: 'cash' as Payment['method'], reference: '', delivery: '', notes: '' })
+  const { f, set } = useForm({ lines: [blank()], buyer: '', date: today, due: '', charges: '', paid: null as string | null, method: 'cash' as Payment['method'], reference: '', delivery: '', notes: '', override: '' })
   const change = (i: number, patch: Partial<Line>) => set('lines')(f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const n = (s: string) => parseNumber(s || '0') ?? 0
   const total = invoiceTotal(f.lines.map((l) => lineTotal(toMilli(n(l.qty)), n(l.price), n(l.discount))), n(f.charges))
   const paid = f.paid ?? String(total)
   const unitLabel = (u: Line['unit']) => (u === 'tray' ? eggs?.pack_name || t('default.tray') : t(`unit.${u}`))
+  const mayOverride = data.farm.withdrawal_policy === 'warn'
+  const restrictions = [...new Set(f.lines.filter((l) => isBird(l.product) && l.batch).map((l) => l.batch))].flatMap((b) => {
+    const r = restrictionOn(b, 'meat', f.date, data)
+    return r ? [errorText(c.restrictionError(r, active.find((x) => x.id === b)?.code ?? ''), t, lang)] : []
+  })
+  const eggStock = eggs ? stockOnHand(data.stock.filter((m) => m.item_id === eggs.id)) : 0
+  const heldTotal = heldByFlock(data).reduce((s, h) => s + h.milli, 0)
+  const safeEggs = Math.max(0, eggStock - heldTotal)
+  const eggsWanted = f.lines.reduce((s, l) => s + (l.product === 'eggs' ? toMilli(n(l.qty)) * (l.unit === 'tray' ? n(l.perTray) : 1) : 0), 0)
+  if (heldTotal > 0 && eggsWanted > safeEggs && eggsWanted <= eggStock) restrictions.push(t('err.withdrawal_eggs', { available: formatQty(safeEggs), held: formatQty(heldTotal) }))
   const save = () => run(async () => {
     const lines = f.lines.map((l): c.SaleLineInput => {
       const quantityMilli = read.milli(l.qty, t('f.quantity'))
@@ -67,7 +78,7 @@ export function NewSale({ batchId }: { batchId?: string }) {
       return { product: l.product, description: l.description, batchId: isBird(l.product) ? l.batch || null : null, quantityMilli, unit: unitLabel(l.unit), eggsPerUnit: l.product === 'eggs' ? (l.unit === 'tray' ? read.int(l.perTray, t('sale.eggs_per_tray')) : 1) : null, birds, unitPrice: read.int(l.price, t('f.price')), discount: read.int(l.discount, t('sale.discount'), 0) }
     })
     if (total <= 0) throw new AppError('amount_required')
-    await c.createSale(actor, { id, buyerId: f.buyer || null, date: read.date(f.date, t('f.date')), dueDate: f.due || null, lines, charges: read.int(f.charges, t('sale.charges'), 0), paid: read.int(paid, t('sale.paid'), 0), method: f.method, reference: f.reference, delivery: f.delivery, notes: f.notes })
+    await c.createSale(actor, { id, buyerId: f.buyer || null, date: read.date(f.date, t('f.date')), dueDate: f.due || null, lines, charges: read.int(f.charges, t('sale.charges'), 0), paid: read.int(paid, t('sale.paid'), 0), method: f.method, reference: f.reference, delivery: f.delivery, notes: f.notes, withdrawalReason: f.override })
     notify(t('act.saved'))
     go(`/sale/${id}`)
   })
@@ -75,7 +86,7 @@ export function NewSale({ batchId }: { batchId?: string }) {
     {f.lines.map((l, i) => <Card key={i}>
       <Select label={t('sale.product')} value={l.product} onChange={(v) => change(i, { product: v, unit: UNITS_FOR[v][0]! })} options={opt(PRODUCTS, (p) => t(`prod.${p}`))} />
       {isBird(l.product) && <Select label={t('f.batch')} value={l.batch} onChange={(v) => change(i, { batch: v })} options={active.length ? active.map((b) => [b.id, `${b.code} (${formatInt(liveBirds(data.birds.filter((m) => m.batch_id === b.id)))})`] as const) : [['', t('f.none')]]} />}
-      {l.product === 'eggs' && eggs && <p className="hint">{t('stock.on_hand')}: {formatQty(stockOnHand(data.stock.filter((m) => m.item_id === eggs.id)))} {t('unit.egg')}</p>}
+      {l.product === 'eggs' && eggs && <p className="hint">{t('stock.on_hand')}: {formatQty(eggStock)} {t('unit.egg')}{heldTotal > 0 && ` · ${t('sale.eggs_safe', { n: formatQty(safeEggs) })}`}</p>}
       {l.product === 'other' && <TextField label={t('f.description')} value={l.description} onChange={(v) => change(i, { description: v })} />}
       <Choice label={t('sale.sold_by')} value={l.unit} onChange={(v) => change(i, { unit: v })} options={opt(UNITS_FOR[l.product], unitLabel)} />
       <div className="two"><NumField decimal label={`${t('f.quantity')} (${unitLabel(l.unit)})`} value={l.qty} onChange={(v) => change(i, { qty: v })} />{isBird(l.product) && l.unit === 'kg' && <NumField label={t('sale.birds')} value={l.birds} onChange={(v) => change(i, { birds: v })} />}{l.unit === 'tray' && <NumField label={t('sale.eggs_per_tray')} value={l.perTray} onChange={(v) => change(i, { perTray: v })} />}<NumField label={t('f.price')} value={l.price} onChange={(v) => change(i, { price: v })} /><NumField optional label={t('sale.discount')} value={l.discount} onChange={(v) => change(i, { discount: v })} /></div>
@@ -89,7 +100,7 @@ export function NewSale({ batchId }: { batchId?: string }) {
       <dl className="money-lines"><div className="sum"><dt>{t('sale.total')}</dt><dd>{formatTzs(total)}</dd></div></dl>
       <div className="two"><NumField label={t('sale.paid')} value={paid} onChange={set('paid')} />{n(paid) > 0 && <Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} />}{n(paid) < total && <TextField type="date" optional label={t('sale.due')} value={f.due} onChange={set('due')} />}</div>
       {n(paid) > 0 && f.method !== 'cash' && <TextField optional label={t('f.reference')} value={f.reference} onChange={set('reference')} />}
-      <p className="hint">{t('sale.payments_note')}</p><ErrorLine text={error} /><Button type="submit" kind="primary" wide disabled={busy}>{busy ? t('act.saving') : t('act.save')}</Button>
+      <p className="hint">{t('sale.payments_note')}</p>{restrictions.length > 0 && <div className="stack" role="alert">{restrictions.map((r) => <Note key={r} tone="warn">{r}</Note>)}{mayOverride ? <TextField label={t('sale.override')} hint={t('sale.override_help')} value={f.override} onChange={set('override')} /> : <p className="hint">{t('sale.blocked')}</p>}</div>}<ErrorLine text={error} /><Button type="submit" kind="primary" wide disabled={busy || (restrictions.length > 0 && !mayOverride)}>{busy ? t('act.saving') : t('act.save')}</Button>
     </Card></form>
     {addBuyer && <BuyerForm buyer={null} onClose={(b) => { if (b) set('buyer')(b); setAddBuyer(false) }} />}
   </Page>
@@ -116,6 +127,7 @@ export function SalePage({ id }: { id: string }) {
     <div className="row">{balance > 0 && <Button kind="primary" onClick={() => setOpen('pay')}>{t('sale.add_payment')}</Button>}<Button onClick={() => void run(share)}>{t('act.share')}</Button><Button onClick={() => void run(async () => download(await receiptPdf(receipt, t, lang), `receipt-${sale.receipt_no}.pdf`))}>{t('act.pdf')}</Button>{sale.status === 'final' && <Button kind="quiet" onClick={() => setOpen('void')}>{t('sale.void')}</Button>}</div>
     {!open && <ErrorLine text={error} />}
     {sale.status === 'void' && <Note>{t('sale.voided')}: {sale.void_reason}</Note>}
+    {sale.withdrawal_note && <Note tone="warn">{t('sale.overridden')}: {sale.withdrawal_note}</Note>}
     {payments.length > 0 && <Card title={t('sale.payments')}><DataTable label={t('sale.payments')} head={[{ title: t('f.date') }, { title: t('f.method') }, { title: 'TZS', num: true }]} rows={payments.sort((a, b) => a.payment_date.localeCompare(b.payment_date)).map((p) => [date(p.payment_date), `${p.reverses_id ? `${t('sale.refund')} · ` : ''}${t(`method.${p.method}`)}${p.reference ? ` · ${p.reference}` : ''}`, `${p.reverses_id ? '−' : ''}${formatInt(p.amount_tzs)}`])} /></Card>}
     {open === 'pay' && <PayForm balance={balance} title={t('sale.add_payment')} onClose={() => setOpen(null)} onSave={(p) => c.payForSale(actor, id, p.amount, p.date, p.method, p.reference)} />}
     {open === 'void' && <CorrectSheet title={t('sale.void')} label={t('sale.void')} note={t('sale.void_note')} busy={busy} error={error} onClose={() => { setOpen(null); setError(null) }} onSave={(r) => run(() => c.voidSale(actor, id, r)).then((ok) => { if (ok) setOpen(null) })} />}

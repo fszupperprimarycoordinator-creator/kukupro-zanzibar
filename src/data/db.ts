@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import { AppError } from '../domain/errors'
-import { EDITABLE, SCHEMAS, TABLES, type Row, type TableName } from '../domain/schemas'
+import { EDITABLE, SCHEMAS, type Row, type TableName } from '../domain/schemas'
 
 export interface Mutation {
   table: TableName
@@ -30,7 +30,8 @@ export type KukuDb = Dexie & Tables & { ops: Table<Operation, number>; kv: Entit
 export function openDb(name = 'kukupro'): KukuDb {
   const db = new Dexie(name) as KukuDb
   const stores: Record<string, string> = { ops: '++seq, &id, farm_id, status', kv: 'key' }
-  for (const t of TABLES) stores[t] = 'id, farm_id'
+  // Released versions are never changed: phones upgrade step by step from whichever they have.
+  for (const t of ['farms', 'farm_memberships', 'houses', 'flock_batches', 'egg_production_logs', 'inventory_items', 'buyers', 'sales', 'expenses', 'budget_versions', 'budget_line_items', 'audit_events']) stores[t] = 'id, farm_id'
   db.version(1).stores({
     ...stores,
     daily_flock_logs: 'id, farm_id, [batch_id+log_date]',
@@ -38,6 +39,15 @@ export function openDb(name = 'kukupro'): KukuDb {
     inventory_movements: 'id, farm_id, item_id, sale_id',
     sale_items: 'id, farm_id, sale_id',
     payments: 'id, farm_id, sale_id, expense_id',
+  })
+  db.version(2).stores({
+    treatment_records: 'id, farm_id, batch_id', health_events: 'id, farm_id, batch_id', vaccination_events: 'id, farm_id, batch_id',
+  }).upgrade(async (tx) => {
+    await tx.table('farms').toCollection().modify((f) => { f.withdrawal_policy ??= 'block' })
+    await tx.table('sales').toCollection().modify((s) => { s.withdrawal_note ??= '' })
+    await tx.table('inventory_movements').toCollection().modify((m) => { m.treatment_id ??= null })
+    // Fetch everything once more: the older app had nowhere to put health records.
+    await tx.table('kv').where('key').startsWith('cursor:').delete()
   })
   return db
 }

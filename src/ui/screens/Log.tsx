@@ -7,6 +7,7 @@ import { liveBirds, netBirds, netEggs, saleableEggs } from '../../domain/flock'
 import { netStock, stockOnHand } from '../../domain/inventory'
 import { formatInt, formatQty, fromMilli, toMilli } from '../../domain/units'
 import { AppError } from '../../domain/errors'
+import { restrictionOn } from '../../domain/health'
 import type { Batch } from '../../domain/schemas'
 
 export function Log({ batchId }: { batchId?: string }) {
@@ -103,6 +104,7 @@ function LogForm({ batch }: { batch: Batch }) {
         {feeds.length > 1 && f.feeds.length < 3 && <div><Button kind="quiet" onClick={() => set('feeds')([...f.feeds, line()])}>+ {t('log.add_feed')}</Button></div>}
       </Card>
       {laysEggs && <Card title={t('log.eggs')}>
+        {restrictionOn(batch.id, 'egg', f.date, data) && <Note tone="warn">{t('hl.keep_apart')}</Note>}
         <NumField label={t('log.eggs_total')} value={f.eggs} onChange={set('eggs')} />
         {eggTotal > 0 && <><div className="two"><NumField label={t('log.cracked')} value={f.cracked} onChange={set('cracked')} /><NumField label={t('log.dirty')} value={f.dirty} onChange={set('dirty')} /><NumField label={t('log.rejected')} value={f.rejected} onChange={set('rejected')} /></div>
           <p className="hint">{t('log.saleable', { n: formatInt(Math.max(0, saleableEggs({ total: eggTotal, cracked: Number(f.cracked) || 0, dirty: Number(f.dirty) || 0, rejected: Number(f.rejected) || 0 }))) })}</p></>}

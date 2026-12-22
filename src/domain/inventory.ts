@@ -53,3 +53,35 @@ export function averageUnitCost(movements: readonly StockMovement[], expenses: R
 export function valueAt(quantityMilli: number, unitCost: number | null): number | null {
   return unitCost === null ? null : priceOf(quantityMilli, unitCost)
 }
+
+export interface Lot { lot: string; expiry: string; milli: number }
+/**
+ * Dated lots still on hand, earliest expiry first. Stock taken out without
+ * naming a lot is assumed to come from the earliest expiry.
+ */
+export function lotsOnHand(movements: readonly StockMovement[]): Lot[] {
+  const lots = new Map<string, Lot>()
+  const key = (m: StockMovement) => `${m.lot}|${m.expiry_date}`
+  let taken = 0
+  for (const m of movements) if (stockSign({ kind: m.kind, reverses_id: null }) > 0) {
+    if (!m.expiry_date) continue
+    const milli = stockSign(m) * m.quantity_milli
+    const lot = lots.get(key(m)) ?? { lot: m.lot, expiry: m.expiry_date, milli: 0 }
+    lot.milli += milli
+    lots.set(key(m), lot)
+  }
+  for (const m of movements) if (stockSign({ kind: m.kind, reverses_id: null }) < 0) {
+    const milli = -stockSign(m) * m.quantity_milli
+    const lot = m.expiry_date ? lots.get(key(m)) : undefined
+    if (lot) lot.milli -= milli
+    else taken += milli
+  }
+  const sorted = [...lots.values()].sort((a, b) => a.expiry.localeCompare(b.expiry))
+  for (const lot of sorted) {
+    if (lot.milli < 0) { taken -= lot.milli; lot.milli = 0; continue }
+    const used = Math.min(lot.milli, Math.max(0, taken))
+    lot.milli -= used
+    taken -= used
+  }
+  return sorted.filter((l) => l.milli > 0)
+}

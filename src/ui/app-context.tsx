@@ -7,7 +7,7 @@ import { isKey } from '../i18n'
 import { AppError } from '../domain/errors'
 import { can, type Permission } from '../domain/permissions'
 import { parseNumber, toMilli } from '../domain/units'
-import { isIsoDate } from '../domain/dates'
+import { formatDate, isIsoDate } from '../domain/dates'
 import type { Role } from '../domain/schemas'
 
 export interface AppState { t: Translate; lang: Lang; setLang: (l: Lang) => void; data: FarmData; actor: Actor; role: Role | null; today: string; notify: (text: string) => void }
@@ -25,10 +25,10 @@ export function useFarmData(farmId: string | null): FarmData | null | undefined 
   return useLiveQuery(async () => {
     if (!farmId) return null
     const of = <T,>(table: { where(k: string): { equals(v: string): { toArray(): PromiseLike<T[]> } } }) => table.where('farm_id').equals(farmId).toArray()
-    const [farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, pendingChanges] = await Promise.all([
+    const [farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, pendingChanges] = await Promise.all([
       db.farms.get(farmId), of(db.houses), of(db.flock_batches), of(db.daily_flock_logs), of(db.bird_movements), of(db.egg_production_logs), of(db.inventory_items), of(db.inventory_movements),
-      of(db.buyers), of(db.sales), of(db.sale_items), of(db.expenses), of(db.payments), of(db.budget_versions), of(db.budget_line_items), db.ops.where('farm_id').equals(farmId).count()])
-    return farm ? { farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, pendingChanges } as FarmData : null
+      of(db.buyers), of(db.sales), of(db.sale_items), of(db.expenses), of(db.payments), of(db.budget_versions), of(db.budget_line_items), of(db.treatment_records), of(db.health_events), of(db.vaccination_events), db.ops.where('farm_id').equals(farmId).count()])
+    return farm ? { farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, pendingChanges } as FarmData : null
   }, [farmId])
 }
 
@@ -40,11 +40,13 @@ export const go = (path: string) => { window.location.hash = path }
 
 // ---------------------------------------------------------------- forms
 
-export function errorText(e: unknown, t: Translate): string {
+export function errorText(e: unknown, t: Translate, lang?: Lang): string {
   if (e instanceof AppError) {
-    if (e.code === 'invalid_field' && e.values.detail === 'quote_needs_source') return t('err.quote_needs_source')
+    // A rule that spans several fields names its own message.
+    const rule = `err.${e.values.detail}`
+    if (e.code === 'invalid_field' && isKey(rule)) return t(rule)
     const key = `err.${e.code}`
-    if (isKey(key)) return t(key, e.values)
+    if (isKey(key)) return t(key, typeof e.values.until === 'string' ? { ...e.values, until: formatDate(e.values.until, lang ?? (document.documentElement.lang === 'sw' ? 'sw' : 'en')) } : e.values)
   }
   console.error(e)
   return t('err.unknown')

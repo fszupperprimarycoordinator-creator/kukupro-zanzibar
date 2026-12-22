@@ -15,11 +15,11 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Offline queue, sync status, conflicts
 - [~] Kiswahili: complete, but needs a fluent reviewer
 
-## Phase 2: production and finance depth (next)
+## Phase 2: production and finance depth (in progress)
 - [x] Eggs, buyer balances, profit by flock and farm, corrections history (done early)
-- [~] Lots and expiry: recorded, no expiry warning yet
-- [ ] Weights, growth and FCR
-- [ ] Health events, vaccination calendar, **medicine withdrawal block on sales**
+- [x] Lots and expiry, with a warning 30 days ahead
+- [x] Health events, vaccination calendar, vet's findings, **medicine withdrawal block on sales**
+- [ ] Weights, growth and FCR (next)
 - [ ] Suppliers, purchase orders, tasks, documents and photos
 - [ ] Forecast against actual cash
 
@@ -49,18 +49,19 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 | 12 | Feed reduced once and reconciles | Pass | commands, domain |
 | 13 | FCR hidden without data | **Not built** | No FCR is shown anywhere. Phase 2 |
 | 14 | Hen-day % states its basis | Pass | domain |
-| 15 | Withdrawal warning or block | **Not built** | Phase 2. **Do not rely on the app for withdrawal periods** |
+| 15 | Withdrawal warning or block | Pass | health, e2e/health. Only as good as the treatments and days people enter |
 | 16 | Sale updates receipt, balance and stock | Pass | commands, e2e/farm |
 | 17 | No double counting in P&L and cash | Pass | domain |
 | 18 | Access limited by farm and role | Pass | roles, e2e/sync |
 | 19 | 3D selection and fallback | **Not built** | Phase 3 |
 | 20 | Exports hold period, currency, totals, notes | Pass | reports, e2e/farm |
 
-Also tested: layout and automated accessibility rules on every screen in both languages at 360 px, keyboard use, damaged backup files, date boundaries, records from another farm. Not tested: real phones, low memory, screen readers, upgrades from an older version.
+Also tested: layout and automated accessibility rules on every screen in both languages at 360 px, keyboard use, damaged backup files, date boundaries, records from another farm, upgrading a phone from 0.1, restoring a 0.1 backup. Not tested: real phones, low memory, screen readers.
 
 ## Risks
 | Risk | Response |
 |---|---|
+| A treatment is never recorded, so nothing is blocked | The app cannot know. Staff need to be told to record every medicine |
 | Starting figures are wrong for local strains | Labelled illustrative; expert review before use |
 | Unsent records lost with a phone | Sync state always visible; file backup |
 | Live Supabase behaves differently from the local server | Check list in docs/DEPLOYMENT.md, before real data |

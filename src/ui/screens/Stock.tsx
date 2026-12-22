@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { read, useAction, useApp, useCan, useForm } from '../app-context'
 import { Badge, Button, Card, Check, Choice, CorrectSheet, DataTable, Empty, FormFoot, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
 import * as c from '../../data/commands'
-import { averageUnitCost, daysOfStock, stockOnHand, stockSign, valueAt } from '../../domain/inventory'
+import { averageUnitCost, daysOfStock, lotsOnHand, stockOnHand, stockSign, valueAt } from '../../domain/inventory'
 import { formatInt, formatQty, toMilli } from '../../domain/units'
 import { ITEM_CATEGORIES, UNITS, type InventoryItem, type StockMovement } from '../../domain/schemas'
 
@@ -60,10 +60,11 @@ export function StockItem({ id }: { id: string }) {
   const manual = item.category !== 'produce'
   return <Page title={item.name} back="/stock" actions={can('stock.manage') && <>{manual && <Button kind="primary" onClick={() => setOpen('move')}>{t('stock.record')}</Button>}<Button onClick={() => setOpen('count')}>{t('stock.count')}</Button><Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button></>}>
     <dl className="stats"><Stat label={t('stock.on_hand')} value={`${formatQty(hand)} ${unit}`} sub={item.pack_size_milli ? `${formatQty(hand / (item.pack_size_milli / 1000), 1)} ${item.pack_name}` : undefined} />{days !== null && <Stat label={t('rc.days_left')} value={days} help={t('stock.days_help')} />}{value !== null && manual && <Stat label={t('rc.value')} value={formatInt(value)} />}</dl>
+    {lotsOnHand(moves).length > 0 && <Card title={t('stock.lots')}><ul className="list">{lotsOnHand(moves).map((l) => <li key={`${l.lot}${l.expiry}`}><div className="item"><span><strong>{l.lot || t('stock.no_lot')}</strong><br /><span className="hint">{t('stock.expires', { date: date(l.expiry) })}</span></span><span className="end">{formatQty(l.milli)} {unit}{l.expiry < today && <><br /><Badge tone="bad">{t('stock.expired')}</Badge></>}</span></div></li>)}</ul><p className="hint">{t('stock.lots_help')}</p></Card>}
     <Card title={t('stock.ledger')}>{rows.length === 0 ? <Empty>{t('stock.empty')}</Empty> : <DataTable label={t('stock.ledger')} head={[{ title: t('f.date') }, { title: t('f.record') }, { title: `${t('f.quantity')} (${unit})`, num: true }, { title: t('f.action') }]} rows={rows.map((m) => {
       const gone = reversed.has(m.id)
       const note = [data.batches.find((b) => b.id === m.batch_id)?.code, m.lot, m.expiry_date && t('stock.expires', { date: date(m.expiry_date) }), m.notes].filter(Boolean).join(' · ')
-      return [date(m.event_date), <><span className={gone ? 'struck' : ''}>{t(`sk.${m.kind}`)}</span>{note && <><br /><span className="hint">{note}</span></>}</>, <span className={gone ? 'struck' : ''}>{stockSign(m) > 0 ? '+' : '−'}{formatQty(m.quantity_milli)}</span>, gone ? <Badge>{t('mv.corrected')}</Badge> : can('stock.manage') && !m.sale_id && !m.egg_log_id ? <Button kind="quiet" onClick={() => setOpen(m)}>{t('act.correct')}</Button> : '']
+      return [date(m.event_date), <><span className={gone ? 'struck' : ''}>{t(`sk.${m.kind}`)}</span>{note && <><br /><span className="hint">{note}</span></>}</>, <span className={gone ? 'struck' : ''}>{stockSign(m) > 0 ? '+' : '−'}{formatQty(m.quantity_milli)}</span>, gone ? <Badge>{t('mv.corrected')}</Badge> : can('stock.manage') && !m.sale_id && !m.egg_log_id && !m.treatment_id ? <Button kind="quiet" onClick={() => setOpen(m)}>{t('act.correct')}</Button> : '']
     })} />}</Card>
     {open === 'move' && <MoveForm item={item} hasMoves={moves.length > 0} onClose={close} />}
     {open === 'count' && <CountForm item={item} hand={hand} onClose={close} />}

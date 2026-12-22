@@ -44,8 +44,9 @@ export function Home() {
     </dl>
     <Card title={t('home.attention')}>
       {alerts.length === 0 ? <Empty>{t('home.all_clear')}</Empty> : <ul className="list">{alerts.map((a) => {
-        const values = { ...a.values, ...(a.kind === 'overdue' ? { amount: formatInt(Number(a.values.amount)), date: date(String(a.values.date)) } : {}), subject: a.subject }
-        return <li key={a.id}><a className="item" href={`#${a.link}`}><span className={`alert ${a.severity}`}><strong>{t(`at.${a.kind}`, values)}</strong><br /><span className="hint">{t(`at.${a.kind}.do`, values)}</span></span><span className="end"><Badge tone={a.severity === 'urgent' ? 'bad' : a.severity === 'attention' ? 'warn' : 'plain'}>{t(`sev.${a.severity}`)}</Badge></span></a></li>
+        const { amount, date: day, use, n } = a.values
+        const values = { ...a.values, ...(amount !== undefined && { amount: formatInt(Number(amount)) }), ...(day && { date: date(String(day)) }), ...(n !== undefined && { n: formatInt(Number(n)) }), ...(use && { use: t(`hl.use.${use as 'meat'}`) }), subject: a.subject }
+        return <li key={a.id}><a className="item" href={`#${a.link}`}><span className={`alert ${a.severity}`}><strong>{t(`at.${a.kind}`, values)}</strong><br /><span className="hint">{t(`at.${a.kind}.do`, values)}{a.advice && a.kind !== 'mortality' && ` ${t('at.ask_vet')}`}</span></span><span className="end"><Badge tone={a.severity === 'urgent' ? 'bad' : a.severity === 'attention' ? 'warn' : 'plain'}>{t(`sev.${a.severity}`)}</Badge></span></a></li>
       })}</ul>}
     </Card>
   </Page>

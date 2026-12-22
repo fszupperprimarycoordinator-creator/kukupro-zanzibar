@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { open } from './helpers'
 
-const SCREENS = ['/', '/log', '/flocks', '/sales', '/sale/new', '/stock', '/finance', '/budget', '/budget/plan', '/budget/housing', '/budget/whatif', ...['operations', 'register', 'mortality', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'].map((r) => `/reports/${r}`), '/settings', '/more']
+const SCREENS = ['/', '/log', '/flocks', '/sales', '/sale/new', '/health', '/stock', '/finance', '/budget', '/budget/plan', '/budget/housing', '/budget/whatif', ...['operations', 'register', 'mortality', 'health', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'].map((r) => `/reports/${r}`), '/settings', '/more']
 for (const lang of ['en', 'sw'] as const) {
   test(`every screen in ${lang}: fits a small phone, no errors, accessible`, async ({ page }) => {
     const errors: string[] = []
@@ -16,7 +16,7 @@ for (const lang of ['en', 'sw'] as const) {
     await page.goto('/#/log')
     const log = (await page.locator('main .item').first().getAttribute('href'))!.slice(1)
     const problems: string[] = []
-    for (const s of [...SCREENS, flock, log]) {
+    for (const s of [...SCREENS, flock, log, flock.replace('flock', 'health')]) {
       await page.goto(`/#${s}`)
       await expect(page.locator('h1')).toBeVisible()
       await page.waitForTimeout(80)

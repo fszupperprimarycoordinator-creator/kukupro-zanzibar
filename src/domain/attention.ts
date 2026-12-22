@@ -1,19 +1,25 @@
 import { addDays } from './dates'
 import { liveBirds, netBirds } from './flock'
-import { daysOfStock, stockOnHand } from './inventory'
+import { daysOfStock, lotsOnHand, stockOnHand } from './inventory'
+import { heldByFlock, isEggItem, restrictionsOn, salesUnderWithdrawal } from './health'
 import { saleBalance } from './finance'
-import type { Batch, BirdMovement, DailyLog, Farm, InventoryItem, Payment, Sale, StockMovement } from './schemas'
+import type { Batch, BirdMovement, DailyLog, Farm, HealthEvent, HealthPlan, InventoryItem, Payment, Sale, SaleItem, StockMovement, Treatment } from './schemas'
 
 export interface Attention {
   id: string
   severity: 'urgent' | 'attention' | 'info'
   kind: 'mortality' | 'log_missing' | 'reorder' | 'negative_stock' | 'overdue'
+    | 'severe_signs' | 'withdrawal_days' | 'withdrawal_unknown' | 'withdrawal_never' | 'held_eggs' | 'held_eggs_gone' | 'sold_withdrawal' | 'health_due' | 'health_late' | 'expiring' | 'expired'
   subject: string
   link: string
   values: Record<string, string | number>
   advice: boolean
 }
 export const LOW_STOCK_DAYS = 5
+export const HEALTH_DUE_DAYS = 7
+export const EXPIRY_WARNING_DAYS = 30
+/** How long severe signs stay on the overview without a professional's entry. */
+export const SEVERE_DAYS = 7
 
 /**
  * Items needing action today, recomputed from records each time, so an item
@@ -21,7 +27,7 @@ export const LOW_STOCK_DAYS = 5
  */
 export function attentionItems(d: {
   farm: Farm; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; items: InventoryItem[]; stock: StockMovement[]
-  sales: Sale[]; payments: Payment[]
+  sales: Sale[]; saleItems: SaleItem[]; payments: Payment[]; treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]
 }, on: string): Attention[] {
   const out: Attention[] = []
   for (const b of d.batches.filter((x) => x.status === 'active')) {
@@ -36,6 +42,27 @@ export function attentionItems(d: {
     if (liveBirds(birds, on) > 0 && !d.logs.some((l) => l.batch_id === b.id && l.log_date === on)) {
       out.push({ id: `log:${b.id}`, severity: 'info', kind: 'log_missing', subject: b.code, link: `/log/${b.id}`, advice: false, values: {} })
     }
+    const events = d.healthEvents.filter((e) => e.batch_id === b.id && e.status === 'active')
+    const severe = events.filter((e) => e.severity === 'severe' && e.kind === 'signs' && e.event_date > addDays(on, -SEVERE_DAYS)).sort((x, y) => y.event_date.localeCompare(x.event_date))[0]
+    if (severe && !events.some((e) => e.kind === 'professional' && e.event_date >= severe.event_date)) {
+      out.push({ id: `severe:${b.id}`, severity: 'urgent', kind: 'severe_signs', subject: b.code, link: `/health/${b.id}`, advice: true, values: { date: severe.event_date } })
+    }
+    for (const { use, restriction: r } of restrictionsOn(b, on, d)) {
+      out.push({ id: `withdrawal:${use}:${b.id}`, severity: r.rule === 'never' ? 'info' : 'attention', kind: `withdrawal_${r.rule}`, subject: b.code, link: `/health/${b.id}`, advice: r.rule === 'unknown', values: { use, product: r.treatment.product, date: r.until ?? '' } })
+    }
+    for (const p of d.plans.filter((x) => x.batch_id === b.id && x.status === 'planned' && x.due_date <= addDays(on, HEALTH_DUE_DAYS))) {
+      const late = p.due_date < on
+      out.push({ id: `plan:${p.id}`, severity: late || p.due_date === on ? 'attention' : 'info', kind: late ? 'health_late' : 'health_due', subject: b.code, link: `/health/${b.id}`, advice: false, values: { title: p.title, date: p.due_date } })
+    }
+  }
+  const eggs = d.items.find(isEggItem)
+  if (eggs) {
+    const held = heldByFlock(d)
+    const missing = held.reduce((s, h) => s + h.milli, 0) - Math.max(0, stockOnHand(d.stock.filter((m) => m.item_id === eggs.id)))
+    for (const h of held) out.push({ id: `held:${h.batchId}`, severity: 'attention', kind: missing > 0 ? 'held_eggs_gone' : 'held_eggs', subject: d.batches.find((b) => b.id === h.batchId)?.code ?? '', link: `/health/${h.batchId}`, advice: false, values: { n: Math.ceil(h.milli / 1000) } })
+  }
+  for (const s of salesUnderWithdrawal(d, addDays(on, -30))) {
+    out.push({ id: `sold:${s.sale.id}`, severity: 'urgent', kind: 'sold_withdrawal', subject: s.sale.receipt_no, link: `/sale/${s.sale.id}`, advice: true, values: { product: s.restriction.treatment.product, flock: d.batches.find((b) => b.id === s.batchId)?.code ?? '' } })
   }
   for (const i of d.items.filter((x) => x.active)) {
     const moves = d.stock.filter((m) => m.item_id === i.id)
@@ -44,6 +71,10 @@ export function attentionItems(d: {
     if (hand < 0) out.push({ id: `neg:${i.id}`, severity: 'attention', kind: 'negative_stock', subject: i.name, link: `/stock/${i.id}`, advice: false, values: {} })
     else if ((i.reorder_level_milli > 0 && hand <= i.reorder_level_milli) || (days !== null && days <= LOW_STOCK_DAYS)) {
       out.push({ id: `reorder:${i.id}`, severity: 'attention', kind: 'reorder', subject: i.name, link: `/stock/${i.id}`, advice: false, values: { days: days ?? '-' } })
+    }
+    for (const l of lotsOnHand(moves).filter((x) => x.expiry <= addDays(on, EXPIRY_WARNING_DAYS))) {
+      const expired = l.expiry < on
+      out.push({ id: `expiry:${i.id}:${l.lot}:${l.expiry}`, severity: expired ? 'attention' : 'info', kind: expired ? 'expired' : 'expiring', subject: i.name, link: `/stock/${i.id}`, advice: false, values: { lot: l.lot || '-', date: l.expiry } })
     }
   }
   for (const s of d.sales) {

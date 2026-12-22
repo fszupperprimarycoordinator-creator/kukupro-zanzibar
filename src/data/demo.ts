@@ -58,6 +58,15 @@ async function build(userId: string, t: Translate): Promise<string> {
   await eggSale(1, 60, null, 540_000, null)
   await c.addExpense(actor, { expense_date: addDays(now, -3), category: 'labour', description: '', supplier: '', amount_tzs: 600_000, batch_id: null, treatment: 'operating' }, true, 'cash')
 
+  // Health: every product, day count and vet here is invented, to show how the sales block works.
+  const course = (g: string, product: string, category: 'medicine' | 'vaccine', first: number, last: number, w: c.Withdrawal) => c.recordTreatment(actor, {
+    batchId: batch(g).id, category, product, purpose: '', startDate: addDays(now, -first), lastDate: addDays(now, -last), dose: '', givenBy: '', lot: '', expiryDate: null, reaction: '', used: null, planId: null, nextDue: null, ...w,
+  })
+  await course('broiler', 'Demo medicine (fictional)', 'medicine', 3, 1, { meat_rule: 'days', meat_days: 5, egg_rule: 'never', egg_days: null, source: 'label', source_ref: 'Demo label (fictional)' })
+  await course('chotara', 'Demo vaccine (fictional)', 'vaccine', 1, 1, { meat_rule: 'unknown', meat_days: null, egg_rule: 'unknown', egg_days: null, source: 'unknown', source_ref: '' })
+  await c.recordHealthEvent(actor, { batch_id: batch('broiler').id, event_date: addDays(now, -3), kind: 'signs', severity: 'moderate', symptoms: ['less_feed', 'weak'], affected_birds: 12, isolated: true, notes: '', professional: '', credentials: '', diagnosis: '', plan: '' })
+  await c.savePlan(actor, null, { batch_id: batch('layers').id, kind: 'vaccine', title: 'Demo vaccine (fictional)', due_date: addDays(now, 4), protocol_ref: 'Demo programme (fictional)', responsible: '', notes: '' })
+
   // Fictional budget prices, marked "illustrative" on screen.
   const budget = of(await db.budget_versions.where('farm_id').equals(farmId).toArray(), (b) => b.active)
   const prices = { chotara: [1_800, 14_000, 400], kienyeji: [2_000, 17_000, 500], broiler: [2_000, 9_500, 0], layers: [3_000, 8_000, 350] } as const

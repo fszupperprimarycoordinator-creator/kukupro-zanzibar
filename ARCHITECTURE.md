@@ -38,6 +38,17 @@ Reports (src/reports) <── Rules (src/domain)          Sync (src/data/sync.ts
 | Hash addresses (`#/flocks`) | Works on any static host and offline |
 | Alerts are calculated, not stored | They clear themselves and cannot duplicate |
 
+## Withdrawal periods
+The rules are in `src/domain/health.ts`, calculated from the records each time.
+
+- A treatment holds a rule for meat and one for eggs: **days**, **unknown** or **never**. New entries start at *unknown*, and unknown blocks sales.
+- Days are counted after the last dose. With a last dose on the 1st and 5 days, sale is refused through the 6th and allowed on the 7th.
+- The restriction follows birds moved to another flock, and then covers that whole flock.
+- Eggs laid during the period stay blocked after it ends, until recorded as discarded.
+- The farm setting is *never allow* (default) or *warn and ask for a reason*. The reason is kept with the sale and in the corrections history.
+- **The server does not refuse such a sale.** A phone that was offline may have sold before it heard of the treatment. That sale really happened, so it is kept and shown as urgent instead. The block itself is in the app.
+- A saved treatment cannot be edited, on the phone or the server. An unknown period can be filled in once. Anything else means cancelling with a reason and recording again.
+
 ## Security
 - Row-level security on every table. The server decides by farm, role and, for workers, assigned house. The app only hides what the server would refuse.
 - Ledgers reject update and delete, even from the owner.
@@ -49,6 +60,9 @@ Reports (src/reports) <── Rules (src/domain)          Sync (src/data/sync.ts
 |---|---|---|---|---|
 | Flocks | edit | edit | assigned houses | read |
 | Daily log | yes | yes | assigned houses | no |
+| Signs of illness | yes | yes | assigned houses | yes |
+| Vet's findings, treatments, calendar | yes | yes | read, assigned houses | yes |
+| Cancel a treatment | yes | yes | no | no |
 | Stock and sales | yes | yes | no | no |
 | Expenses, budget, profit | yes | no | no | no |
 | Team, corrections history | yes | no | no | no |
