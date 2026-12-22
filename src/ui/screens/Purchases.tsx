@@ -3,10 +3,12 @@ import { go, read, useAction, useApp, useCan, useForm } from '../app-context'
 import { Badge, Button, Card, Check, Choice, CorrectSheet, DataTable, Empty, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
 import { PayForm } from './Sales'
 import { Arrival } from './Flocks'
+import { Attachments } from './Documents'
 import * as c from '../../data/commands'
 import { newId } from '../../data/db'
 import { AppError } from '../../domain/errors'
 import { accounts, orderLineTotal, orderProgress, orderState, orderTotal, type Bill, type OrderState } from '../../domain/purchasing'
+import { depositUse } from '../../domain/finance'
 import { formatInt, formatQty, parseNumber, toMilli } from '../../domain/units'
 import { orderText } from '../../reports/build'
 import { SUPPLIES, type OrderLine, type Payment, type PurchaseOrder, type Supplier } from '../../domain/schemas'
@@ -78,22 +80,23 @@ export function SupplierPage({ id }: { id: string }) {
   const close = () => { setOpen(null); setError(null) }
   const s = data.suppliers.find((x) => x.id === id)
   if (!s && id !== 'none') return <Page title={t('sup.title')} back="/purchases"><Empty>{t('err.not_found')}</Empty></Page>
-  const a = accounts(data, today).find((x) => x.supplierId === (s?.id ?? null)) ?? { bills: [] as Bill[], owed: 0, overdue: 0 }
+  const a = accounts(data, today).find((x) => x.supplierId === (s?.id ?? null)) ?? { bills: [] as Bill[], owed: 0, overdue: 0, advance: 0 }
   // Without a supplier only what is still owed matters here; the rest is in Finance.
   const list = a.bills.filter((b) => s || b.balance > 0).sort((x, y) => Number(y.balance > 0) - Number(x.balance > 0) || y.expense.expense_date.localeCompare(x.expense.expense_date)).slice(0, 100)
   const orders = data.orders.filter((o) => o.supplier_id === id).sort((x, y) => y.order_date.localeCompare(x.order_date))
   const mine = new Map(a.bills.map((b) => [b.expense.id, b]))
   const undone = new Set(data.payments.map((p) => p.reverses_id))
-  const payments = data.payments.filter((p) => !p.reverses_id && p.expense_id && mine.has(p.expense_id)).sort((x, y) => y.payment_date.localeCompare(x.payment_date) || y.created_at.localeCompare(x.created_at)).slice(0, 100)
+  const payments = data.payments.filter((p) => !p.reverses_id && ((p.expense_id && mine.has(p.expense_id)) || orders.some((o) => o.id === p.order_id))).sort((x, y) => y.payment_date.localeCompare(x.payment_date) || y.created_at.localeCompare(x.created_at)).slice(0, 100)
   return <Page title={s?.name ?? t('sup.unnamed')} back="/purchases" actions={s && <>{s.active && <LinkButton kind="primary" to={`/order/new/${id}`}>{t('po.new')}</LinkButton>}{a.owed > 0 && <Button onClick={() => setOpen('pay')}>{t('sup.pay')}</Button>}<Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button></>}>
-    <dl className="stats"><Stat label={t('po.owed')} value={formatInt(a.owed)} sub="TZS" />{a.overdue > 0 && <Stat label={t('po.overdue')} value={formatInt(a.overdue)} sub="TZS" />}</dl>
+    <dl className="stats"><Stat label={t('po.owed')} value={formatInt(a.owed)} sub="TZS" />{a.advance > 0 && <Stat label={t('po.advance')} value={formatInt(a.advance)} sub="TZS" />}{a.overdue > 0 && <Stat label={t('po.overdue')} value={formatInt(a.overdue)} sub="TZS" />}</dl>
     {s ? <Card><dl className="facts">{([[t('sup.supplies'), s.supplies.map((x) => t(`sup.${x}`)).join(', ')], [t('f.phone'), s.phone && <a href={`tel:${s.phone.replace(/[^+\d]/g, '')}`}>{s.phone}</a>], [t('buyer.area'), s.area], [t('po.terms'), s.terms], [t('sup.source'), [s.source, s.checked_on && date(s.checked_on)].filter(Boolean).join(', ')], [t('f.notes'), s.notes]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Card> : <Note>{t('sup.unnamed_note')}</Note>}
     {orders.length > 0 && <Card title={t('po.title')}><OrderList orders={orders} /></Card>}
     <Card title={t('sup.purchases')}>{list.length === 0 ? <Empty>{t('sup.no_purchases')}</Empty> : <ul className="list">{list.map((b) => <li key={b.expense.id}><div className="item"><span><strong>{b.expense.description || t(`ec.${b.expense.category}`)}</strong><br /><span className="hint">{[date(b.expense.expense_date), !s && b.expense.supplier, b.balance > 0 && b.expense.due_date && `${t('po.due')}: ${date(b.expense.due_date)}`].filter(Boolean).join(' · ')}</span></span><span className="end">{formatInt(b.expense.amount_tzs)}<br />{b.balance > 0 ? <Button kind="quiet" onClick={() => setOpen(b)}>{t('fin.unpaid', { amount: formatInt(b.balance) })} · {t('fin.pay')}</Button> : <Badge tone="good">{t('sale.paid_status')}</Badge>}</span></div></li>)}</ul>}</Card>
     {payments.length > 0 && s && <Card title={t('sup.payments')}><DataTable label={t('sup.payments')} head={[{ title: t('f.date') }, { title: t('f.amount'), num: true }, { title: t('f.notes') }, { title: t('f.action') }]} rows={payments.map((p) => {
       const gone = undone.has(p.id)
-      return [date(p.payment_date), <span className={gone ? 'struck' : ''}>{formatInt(p.amount_tzs)}</span>, [t(`method.${p.method}`), p.reference, mine.get(p.expense_id!)!.expense.description].filter(Boolean).join(' · '), gone ? <Badge>{t('mv.corrected')}</Badge> : <Button kind="quiet" label={`${t('act.correct')}: ${formatInt(p.amount_tzs)}`} onClick={() => setOpen({ fix: p })}>{t('act.correct')}</Button>]
+      return [date(p.payment_date), <span className={gone ? 'struck' : ''}>{formatInt(p.amount_tzs)}</span>, [t(`method.${p.method}`), p.reference, p.order_id ? `${t(p.direction === 'out' ? 'po.deposit' : 'po.refund')} ${orders.find((o) => o.id === p.order_id)!.order_no}` : mine.get(p.expense_id!)!.expense.description].filter(Boolean).join(' · '), gone ? <Badge>{t('mv.corrected')}</Badge> : <Button kind="quiet" label={`${t('act.correct')}: ${formatInt(p.amount_tzs)}`} onClick={() => setOpen({ fix: p })}>{t('act.correct')}</Button>]
     })} /></Card>}
+    {s && <Attachments table="suppliers" id={id} />}
     {open === 'edit' && <SupplierForm supplier={s} onClose={close} />}
     {open === 'pay' && <PayForm title={t('sup.pay')} balance={a.owed} note={t('sup.pay_note')} onClose={close} onSave={(v) => c.paySupplier(actor, { supplierId: id, ...v })} />}
     {open && typeof open === 'object' && 'balance' in open && <PayForm title={t('fin.pay')} balance={open.balance} onClose={close} onSave={(v) => c.payExpense(actor, open.expense.id, v.amount, v.date, v.method, v.reference)} />}
@@ -175,7 +178,7 @@ export function OrderPage({ id }: { id: string }) {
   const can = useCan()
   const date = useDate()
   const { busy, error, run, setError } = useAction(t)
-  const [open, setOpen] = useState<'receive' | 'end' | 'move' | { arrive: string } | { cost: string } | { fix: string } | null>(null)
+  const [open, setOpen] = useState<'receive' | 'end' | 'move' | 'deposit' | 'refund' | { undo: string } | { arrive: string } | { cost: string } | { fix: string } | null>(null)
   const close = () => { setOpen(null); setError(null) }
   const o = data.orders.find((x) => x.id === id)
   const s = data.suppliers.find((x) => x.id === o?.supplier_id)
@@ -187,6 +190,9 @@ export function OrderPage({ id }: { id: string }) {
   const moves = data.stock.filter((m) => m.order_id === id && !m.reverses_id).sort((a, b) => b.event_date.localeCompare(a.event_date) || b.created_at.localeCompare(a.created_at))
   const gone = new Set(data.expenses.map((e) => e.reverses_id))
   const costOf = (batch: string) => data.expenses.find((e) => e.order_id === id && e.batch_id === batch && e.category === 'chicks' && !e.reverses_id && !gone.has(e.id))
+  const unused = depositUse(data.expenses, data.payments).unused.get(id) ?? 0
+  const taken = new Set(data.payments.map((p) => p.reverses_id))
+  const advances = data.payments.filter((p) => p.order_id === id && !p.reverses_id).sort((a, b) => b.payment_date.localeCompare(a.payment_date) || b.created_at.localeCompare(a.created_at))
   const share = async () => {
     const text = orderText(o, s, data, t, lang)
     try { if (navigator.share) { await navigator.share({ text }); return } } catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return }
@@ -197,6 +203,7 @@ export function OrderPage({ id }: { id: string }) {
   return <Page title={o.order_no} back="/purchases" actions={<>
     {o.status === 'ordered' && state !== 'received' && o.kind === 'stock' && <Button kind="primary" onClick={() => setOpen('receive')}>{t('po.receive')}</Button>}
     {o.status === 'draft' && <><LinkButton kind="primary" to={`/order/edit/${id}`}>{t('act.edit')}</LinkButton><Button disabled={busy} onClick={() => void run(() => { const { supplier_id, kind, order_date, expected_date, terms, notes, lines } = o; return c.saveOrder(actor, id, { supplier_id, kind, order_date, expected_date, terms, notes, lines }, true) })}>{t('po.mark')}</Button></>}
+    {o.status === 'ordered' && state !== 'received' && <Button onClick={() => setOpen('deposit')}>{t('po.pay_deposit')}</Button>}
     {state !== 'cancelled' && <Button onClick={() => void run(share)}>{t('po.share')}</Button>}
     <LinkButton to={`/order/new/${id}`}>{t('po.copy')}</LinkButton>
     {live && <Button onClick={() => setOpen('end')}>{t(state === 'part' ? 'po.close' : 'po.cancel')}</Button>}
@@ -212,11 +219,19 @@ export function OrderPage({ id }: { id: string }) {
         {o.status === 'ordered' && planned && <><br /><Button kind="quiet" onClick={() => setOpen({ arrive: l.batch_id! })}>{t('flock.arrival')}</Button></>}
         {l.batch_id && p.received > 0 && !costOf(l.batch_id) && <><br /><Button kind="quiet" onClick={() => setOpen({ cost: l.batch_id! })}>{t('po.record_cost')}</Button></>}</span></div></li>
     })}</ul><p><strong>{t('po.total')}: TZS {formatInt(total.total)}</strong></p>{total.unpriced > 0 && <p className="hint">{t('po.unpriced', { n: total.unpriced })}</p>}<p className="hint">{t('po.total_note')}</p></Card>
+    {advances.length > 0 && <Card title={t('po.advance')} actions={unused > 0 && <Button kind="quiet" onClick={() => setOpen('refund')}>{t('po.record_refund')}</Button>}><ul className="list">{advances.map((p) => {
+      const off = taken.has(p.id)
+      return <li key={p.id}><div className="item"><span className={off ? 'struck' : ''}><strong>{t(p.direction === 'out' ? 'po.deposit' : 'po.refund')}: {formatInt(p.amount_tzs)}</strong><br /><span className="hint">{[date(p.payment_date), t(`method.${p.method}`), p.reference].filter(Boolean).join(' · ')}</span></span><span className="end">{off ? <Badge>{t('mv.corrected')}</Badge> : <Button kind="quiet" label={`${t('act.correct')}: ${formatInt(p.amount_tzs)}`} onClick={() => setOpen({ undo: p.id })}>{t('act.correct')}</Button>}</span></div></li>
+    })}</ul><p>{t('po.advance_left', { amount: formatInt(unused) })}</p></Card>}
     {moves.length > 0 && <Card title={t('po.deliveries')}><ul className="list">{moves.map((m) => {
       const off = undone.has(m.id)
       const cost = data.expenses.find((e) => e.id === m.expense_id)?.amount_tzs
       return <li key={m.id}><div className="item"><span className={off ? 'struck' : ''}><strong>{data.items.find((i) => i.id === m.item_id)?.name}: {m.entered_quantity} {m.entered_unit}</strong><br /><span className="hint">{[date(m.event_date), cost === undefined ? t('po.no_cost') : `TZS ${formatInt(cost)}`, m.lot].filter(Boolean).join(' · ')}</span></span><span className="end">{off ? <Badge>{t('mv.corrected')}</Badge> : <Button kind="quiet" label={`${t('act.correct')}: ${m.entered_quantity} ${m.entered_unit}`} onClick={() => setOpen({ fix: m.id })}>{t('act.correct')}</Button>}</span></div></li>
     })}</ul></Card>}
+    <Attachments table="purchase_orders" id={id} />
+    {open === 'deposit' && <PayForm title={t('po.pay_deposit')} balance={0} note={t('po.deposit_note', { total: formatInt(total.total) })} onClose={close} onSave={(v) => c.payDeposit(actor, { orderId: id, ...v })} />}
+    {open === 'refund' && <PayForm title={t('po.record_refund')} balance={unused} note={t('po.refund_note')} onClose={close} onSave={(v) => c.recordRefund(actor, { orderId: id, ...v })} />}
+    {open && typeof open === 'object' && 'undo' in open && <CorrectSheet title={t('act.correct')} note={t('po.fix_deposit')} busy={busy} error={error} onClose={close} onSave={(r) => run(() => c.reversePayment(actor, open.undo, r)).then((ok) => { if (ok) close() })} />}
     {open === 'receive' && <ReceiveForm order={o} onClose={close} />}
     {open === 'move' && <DateForm order={o} onClose={close} />}
     {open === 'end' && <CorrectSheet title={t(state === 'part' ? 'po.close' : 'po.cancel')} label={t(state === 'part' ? 'po.close' : 'po.cancel')} note={t(state === 'part' ? 'po.close_note' : 'po.cancel_note')} busy={busy} error={error} onClose={close} onSave={(r) => run(() => c.endOrder(actor, id, r)).then((ok) => { if (ok) close() })} />}
@@ -249,6 +264,7 @@ function ReceiveForm({ order, onClose }: { order: PurchaseOrder; onClose: () => 
   const price = (l: OrderLine, qty: string) => { const n = parseNumber(qty); return n === null || l.unit_price_tzs === null ? '' : String(orderLineTotal({ quantity_milli: toMilli(n), unit_price_tzs: l.unit_price_tzs })) }
   const { f, set } = useForm(() => ({ date: today, charge: '', paid: false, due: '', method: 'cash' as Payment['method'], notes: '',
     lines: left.map((p) => { const qty = plain(Math.round((p.outstanding * 1000) / p.line.unit_milli)); return { line: p.line, qty, cost: price(p.line, qty), typed: false, lot: '', expiry: '' } }) }))
+  const deposit = depositUse(data.expenses, data.payments).unused.get(order.id) ?? 0
   type Row = (typeof f.lines)[number]
   const change = (i: number, patch: Partial<Row>) => set('lines')(f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const sum = f.lines.reduce((s, l) => s + (parseNumber(l.cost || '0') ?? 0), 0) + (parseNumber(f.charge || '0') ?? 0)
@@ -264,7 +280,7 @@ function ReceiveForm({ order, onClose }: { order: PurchaseOrder; onClose: () => 
       <NumField optional label={t('stock.cost')} hint={l.cost ? undefined : t('po.cost_blank')} value={l.cost} onChange={(v) => change(i, { cost: v, typed: true })} />
       <div className="two"><TextField optional label={t('stock.lot')} value={l.lot} onChange={(v) => change(i, { lot: v })} /><TextField type="date" optional label={t('stock.expiry')} value={l.expiry} onChange={(v) => change(i, { expiry: v })} /></div></fieldset>)}
     <NumField optional label={t('po.charge')} hint={t('po.charge_help')} value={f.charge} onChange={set('charge')} />
-    <p role="status"><strong>{t('po.invoice')}: TZS {formatInt(sum)}</strong></p>
+    <p role="status"><strong>{t('po.invoice')}: TZS {formatInt(sum)}</strong>{deposit > 0 && <><br />{t('po.after_advance', { amount: formatInt(deposit), left: formatInt(Math.max(0, sum - deposit)) })}</>}</p>
     <Check label={t('flock.paid_now')} value={f.paid} onChange={set('paid')} />{f.paid ? <Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /> : <TextField type="date" optional label={t('po.due')} value={f.due} onChange={set('due')} />}
     <TextField optional label={t('f.notes')} value={f.notes} onChange={set('notes')} /><FormFoot onCancel={onClose} busy={busy} error={error} />
   </form></Sheet>

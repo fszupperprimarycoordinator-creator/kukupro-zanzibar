@@ -16,6 +16,10 @@ export interface Remote {
   requestCode(phone: string): Promise<void>
   verifyCode(phone: string, code: string): Promise<Session>
   rpc<T>(name: string, args: Record<string, unknown>): Promise<T>
+  /** Files in the private bucket, named <farm>/<document>. */
+  upload(path: string, data: ArrayBuffer, mime: string): Promise<void>
+  download(path: string): Promise<ArrayBuffer>
+  remove(path: string): Promise<void>
 }
 export class RemoteError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
@@ -39,22 +43,34 @@ export function httpRemote(baseUrl: string, apiKey: string): Remote {
     await kvSet('session', s)
     return s
   }
+  const current = async (): Promise<Session> => {
+    const session = await kvGet<Session>('session')
+    if (!session) throw new RemoteError(401, 'signed out')
+    if (session.expires_at >= Date.now() + 60_000) return session
+    try {
+      return await store(await call<TokenReply>('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }))
+    } catch (e) {
+      if (e instanceof RemoteError && e.status < 500) throw new RemoteError(401, 'session expired')
+      throw e
+    }
+  }
+  async function file(method: string, path: string, body?: ArrayBuffer, mime?: string): Promise<ArrayBuffer> {
+    const { access_token } = await current()
+    const response = await fetch(`${baseUrl}/storage/v1/object/${path}`, {
+      method, body, headers: { apikey: apiKey, authorization: `Bearer ${access_token}`, ...(mime ? { 'content-type': mime } : {}) },
+      // A photo can take minutes on a weak connection.
+      signal: AbortSignal.timeout(180_000),
+    })
+    if (!response.ok) throw new RemoteError(response.status, (await response.text()).slice(0, 300))
+    return response.arrayBuffer()
+  }
   return {
+    upload: async (path, data, mime) => void (await file('POST', `farm-files/${path}`, data, mime)),
+    download: (path) => file('GET', `authenticated/farm-files/${path}`),
+    remove: async (path) => void (await file('DELETE', `farm-files/${path}`)),
     requestCode: (phone) => call('/auth/v1/otp', { phone }),
     verifyCode: async (phone, token) => store(await call<TokenReply>('/auth/v1/verify', { type: 'sms', phone, token })),
-    async rpc(name, args) {
-      let session = await kvGet<Session>('session')
-      if (!session) throw new RemoteError(401, 'signed out')
-      if (session.expires_at < Date.now() + 60_000) {
-        try {
-          session = await store(await call<TokenReply>('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }))
-        } catch (e) {
-          if (e instanceof RemoteError && e.status < 500) throw new RemoteError(401, 'session expired')
-          throw e
-        }
-      }
-      return call(`/rest/v1/rpc/${name}`, args, session.access_token)
-    },
+    rpc: async (name, args) => call(`/rest/v1/rpc/${name}`, args, (await current()).access_token),
   }
 }
 

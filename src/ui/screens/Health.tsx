@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { read, useAction, useApp, useCan, useForm } from '../app-context'
 import { Badge, Button, Card, Check, Choice, CorrectSheet, Empty, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, TextField, useDate } from '../kit'
+import { Attachments } from './Documents'
 import * as c from '../../data/commands'
 import { ageInDays } from '../../domain/flock'
 import { heldByFlock, heldEggs, isEggItem, restrictionsOn, type Use } from '../../domain/health'
@@ -71,11 +72,11 @@ export function Health({ batchId }: { batchId?: string }) {
         {x.status === 'void' ? <p className="hint">{x.void_reason}</p> : <>
           <dl className="facts"><div><dt>{t('hl.meat')}</dt><dd>{withdrawalText(x, 'meat', t, date)}</dd></div><div><dt>{t('hl.egg')}</dt><dd>{withdrawalText(x, 'egg', t, date)}</dd></div>{x.source !== 'unknown' && <div><dt>{t('hl.source')}</dt><dd>{t(`hl.source.${x.source}`)}: {x.source_ref}</dd></div>}</dl>
           {x.reaction && <p>{t('hl.reaction')}: {x.reaction}</p>}
-          <div className="row">{(x.meat_rule === 'unknown' || x.egg_rule === 'unknown') && can('health.treat') && <Button kind="primary" onClick={() => setOpen({ period: x })}>{t('hl.enter_period')}</Button>}{can('health.void') && <Button kind="quiet" label={`${t('act.correct')}: ${x.product}`} onClick={() => setOpen({ voidTreatment: x })}>{t('act.correct')}</Button>}</div></>}</li>
+          <div className="row">{(x.meat_rule === 'unknown' || x.egg_rule === 'unknown') && can('health.treat') && <Button kind="primary" onClick={() => setOpen({ period: x })}>{t('hl.enter_period')}</Button>}{can('health.void') && <Button kind="quiet" label={`${t('act.correct')}: ${x.product}`} onClick={() => setOpen({ voidTreatment: x })}>{t('act.correct')}</Button>}</div><Attachments bare table="treatment_records" id={x.id} /></>}</li>
       : <li key={e!.id} className="entry"><p><strong className={e!.status === 'void' ? 'struck' : ''}>{t(`hl.event.${e!.kind}`)}</strong> <Badge tone={e!.severity === 'severe' ? 'bad' : e!.severity === 'moderate' ? 'warn' : 'plain'}>{t(`hl.severity.${e!.severity}`)}</Badge>{e!.status === 'void' && <> <Badge>{t('hl.cancelled')}</Badge></>}<br />
         <span className="hint">{[!batch && code(e!.batch_id), date(e!.event_date), e!.affected_birds !== null && t('hl.affected_n', { n: formatInt(e!.affected_birds) }), e!.isolated && t('hl.isolated'), e!.professional, e!.credentials].filter(Boolean).join(' · ')}</span></p>
         {e!.status === 'void' ? <p className="hint">{e!.void_reason}</p> : <>{e!.symptoms.length > 0 && <p>{e!.symptoms.map((s) => t(`sy.${s}`)).join(', ')}</p>}{e!.notes && <p>{e!.notes}</p>}{e!.diagnosis && <p>{t('hl.diagnosis')}: {e!.diagnosis}</p>}{e!.plan && <p>{t('hl.plan_text')}: {e!.plan}</p>}
-          {can('health.void') && <div><Button kind="quiet" label={`${t('act.correct')}: ${t(`hl.event.${e!.kind}`)}`} onClick={() => setOpen({ voidEvent: e! })}>{t('act.correct')}</Button></div>}</>}</li>))}</ul>}</Card>
+          {can('health.void') && <div><Button kind="quiet" label={`${t('act.correct')}: ${t(`hl.event.${e!.kind}`)}`} onClick={() => setOpen({ voidEvent: e! })}>{t('act.correct')}</Button></div>}<Attachments bare table="health_events" id={e!.id} /></>}</li>))}</ul>}</Card>
     <Note>{t('hl.advice')}</Note>
     {batch && <div><LinkButton to={`/flock/${batch.id}`}>{t('hl.flock_page')}</LinkButton></div>}
     {open && 'form' in open && (open.form === 'treatment' ? <TreatmentForm batches={batch ? [batch] : active} onClose={close} /> : open.form === 'plan' ? <PlanForm batches={batch ? [batch] : active} onClose={close} /> : <EventForm kind={open.form} batches={batch ? [batch] : active} onClose={close} />)}

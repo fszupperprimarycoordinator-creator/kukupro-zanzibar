@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { go, read, useAction, useApp, useForm } from '../app-context'
 import { Button, Card, Choice, Empty, ErrorLine, LinkButton, Note, NumField, Page, Select, TextField } from '../kit'
 import { newId } from '../../data/db'
+import { Attachments } from './Documents'
 import { saveDailyLog, type DailyLogInput } from '../../data/commands'
 import { liveBirds, netBirds, netEggs, saleableEggs } from '../../domain/flock'
 import { netStock, stockOnHand } from '../../domain/inventory'
@@ -57,7 +58,7 @@ function LogForm({ batch }: { batch: Batch }) {
     window.scrollTo(0, 0)
   })
 
-  if (done) return <Page title={t('log.done')}><Card><p>{batch.code}: {t('act.saved')}.</p><div className="row"><LinkButton to="/log" kind="primary">{t('log.another')}</LinkButton><LinkButton to={`/flock/${batch.id}`}>{t('flock.history')}</LinkButton><LinkButton to="/">{t('nav.home')}</LinkButton></div></Card></Page>
+  if (done) return <Page title={t('log.done')}><Card><p>{batch.code}: {t('act.saved')}.</p><div className="row"><LinkButton to="/log" kind="primary">{t('log.another')}</LinkButton><LinkButton to={`/flock/${batch.id}`}>{t('flock.history')}</LinkButton><LinkButton to="/">{t('nav.home')}</LinkButton></div></Card><Attachments table="flock_batches" id={batch.id} /></Page>
 
   if (review) {
     const over = role === 'worker' ? [] : review.feeds.filter((x) => x.quantityMilli > stockOf(x.itemId))

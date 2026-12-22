@@ -22,8 +22,8 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Weighing, growth against a chosen target, and FCR
 - [ ] Egg weight samples
 - [x] Suppliers, purchase orders, deliveries and supplier balances
-- [ ] Tasks, documents and photos (next)
-- [ ] Deposits paid to a supplier before delivery
+- [x] Deposits paid to a supplier before delivery, and money returned
+- [~] Tasks, documents and photos: tested on the local server, **not with live Supabase Storage or a real phone camera**
 - [ ] Forecast against actual cash
 
 ## Phase 3: 3D farm

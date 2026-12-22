@@ -15,6 +15,8 @@ import { Flock, Flocks } from './screens/Flocks'
 import { Health } from './screens/Health'
 import { Growth } from './screens/Growth'
 import { OrderForm, OrderPage, Purchases, SupplierPage } from './screens/Purchases'
+import { DocumentPage, Documents } from './screens/Documents'
+import { TaskPage, Tasks } from './screens/Tasks'
 import { Stock, StockItem } from './screens/Stock'
 import { NewSale, SalePage, Sales } from './screens/Sales'
 import { Finance } from './screens/Finance'
@@ -28,16 +30,18 @@ const NAV: { path: string; label: Key; needs?: Permission; icon: string; tab?: b
   { path: '/log', label: 'nav.log', needs: 'log.write', icon: 'M5 4h14v16H5zM8 9h8M8 13h8M8 17h5', tab: true },
   { path: '/flocks', label: 'nav.flocks', icon: 'M5 13c0-4 3-6 6-6l1-3 2 3c3 1 4 3 4 6l2 1-3 1c-1 3-3 4-6 4-4 0-6-3-6-6zM15 10h.01', tab: true },
   { path: '/sales', label: 'nav.sales', needs: 'sales', icon: 'M4 6h16v12H4zM12 9v6M9 12h6', tab: true },
+  { path: '/tasks', label: 'nav.tasks', icon: '' },
   { path: '/health', label: 'nav.health', icon: '' },
   { path: '/growth', label: 'nav.growth', icon: '' },
   { path: '/stock', label: 'nav.stock', needs: 'stock.read', icon: '' },
   { path: '/purchases', label: 'nav.purchases', needs: 'stock.manage', icon: '' },
   { path: '/finance', label: 'nav.finance', needs: 'finance', icon: '' },
   { path: '/budget', label: 'nav.budget', needs: 'finance', icon: '' },
+  { path: '/documents', label: 'nav.documents', icon: '' },
   { path: '/reports', label: 'nav.reports', icon: '' },
   { path: '/settings', label: 'nav.settings', icon: '' },
 ]
-const LATER: Key[] = ['nav.3d', 'nav.market', 'nav.photos']
+const LATER: Key[] = ['nav.3d', 'nav.market', 'nav.voice']
 
 function useSetting<T>(key: string): T | null | undefined {
   return useLiveQuery(() => kvGet<T>(key).then((v) => v ?? null), [key])
@@ -110,7 +114,7 @@ function SyncPill() {
   const { t } = useApp()
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const session = useSetting<Session>('session')
-  const counts = useLiveQuery(async () => ({ waiting: await db.ops.where('status').equals('pending').count(), issues: await db.ops.where('status').anyOf('conflict', 'rejected').count() })) ?? { waiting: 0, issues: 0 }
+  const counts = useLiveQuery(async () => ({ waiting: await db.ops.where('status').equals('pending').count() + await db.files.where('state').anyOf('upload', 'delete').count(), issues: await db.ops.where('status').anyOf('conflict', 'rejected').count() + await db.files.where('state').equals('failed').count() })) ?? { waiting: 0, issues: 0 }
   const [tone, label] = counts.issues ? ['bad', t('sync.issues', { n: counts.issues })] : !remote || !session ? ['off', s.online ? t('sync.local') : t('sync.offline')]
     : !s.online ? ['off', counts.waiting ? `${t('sync.offline')} · ${t('sync.waiting', { n: counts.waiting })}` : t('sync.offline')] : s.running ? ['wait', t('sync.running')] : s.failed ? ['bad', t('sync.failed')]
     : counts.waiting ? ['wait', t('sync.waiting', { n: counts.waiting })] : ['ok', t('sync.ok')]
@@ -121,7 +125,7 @@ function Shell({ route }: { route: string }) {
   const { t, data, lang, setLang } = useApp()
   const can = useCan()
   const [, first = '', ...rest] = route.split('/')
-  const here = first === 'flock' ? '/flocks' : first === 'sale' ? '/sales' : first === 'order' || first === 'supplier' ? '/purchases' : `/${first}`
+  const here = first === 'flock' ? '/flocks' : first === 'sale' ? '/sales' : first === 'order' || first === 'supplier' ? '/purchases' : first === 'task' ? '/tasks' : first === 'document' ? '/documents' : `/${first}`
   const items = NAV.filter((n) => !n.needs || can(n.needs))
   const inTabs = items.some((n) => n.tab && n.path === here)
   const link = (n: (typeof NAV)[number]) => <a key={n.path} href={`#${n.path}`} aria-current={here === n.path ? 'page' : undefined}>{n.tab && <svg className="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={n.icon} /></svg>}{t(n.label)}</a>
@@ -133,7 +137,7 @@ function Shell({ route }: { route: string }) {
   </div>
 }
 
-const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', purchases: 'stock.manage', supplier: 'stock.manage', order: 'stock.manage', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read' }
+const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', purchases: 'stock.manage', supplier: 'stock.manage', order: 'stock.manage', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read', tasks: 'flock.read', task: 'flock.read', documents: 'flock.read', document: 'flock.read' }
 function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
   const { t } = useApp()
   const can = useCan()
@@ -152,6 +156,10 @@ function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
     case 'purchases': return <Purchases />
     case 'supplier': return <SupplierPage id={a ?? ''} />
     case 'order': return a === 'new' || a === 'edit' ? <OrderForm key={`${a}/${b}`} from={b} edit={a === 'edit'} /> : <OrderPage id={a ?? ''} />
+    case 'tasks': return <Tasks />
+    case 'task': return <TaskPage id={a ?? ''} />
+    case 'documents': return <Documents />
+    case 'document': return <DocumentPage id={a ?? ''} />
     case 'finance': return <Finance />
     case 'budget': return <BudgetScreen tab={a} version={b} />
     case 'reports': return <Reports id={a} batchId={b} />

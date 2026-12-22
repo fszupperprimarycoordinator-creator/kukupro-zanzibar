@@ -5,7 +5,7 @@
  */
 import { createServer, type ServerResponse } from 'node:http'
 import { randomInt, randomUUID } from 'node:crypto'
-import { callRpc, createDatabase, type Claims } from './pg'
+import { callRpc, createDatabase, fileRequest, type Claims } from './pg'
 
 const port = Number(process.env.PORT ?? 54329)
 const db = await createDatabase(process.env.DATA_DIR)
@@ -14,7 +14,7 @@ const access = new Map<string, Claims>()
 const refresh = new Map<string, Claims>()
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' })
+  res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' })
   res.end(JSON.stringify(body))
 }
 const issue = (claims: Claims) => {
@@ -27,10 +27,21 @@ const issue = (claims: Claims) => {
 createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 200, {})
   try {
-    let text = ''
-    for await (const chunk of req) text += chunk
-    const body = text ? JSON.parse(text) : {}
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    const raw = Buffer.concat(chunks)
     const url = new URL(req.url!, 'http://localhost')
+    const object = /^\/storage\/v1\/object\/(?:authenticated\/)?([\w-]+)\/(.+)$/.exec(url.pathname)
+    if (object) {
+      const claims = access.get((req.headers.authorization ?? '').replace('Bearer ', ''))
+      if (!claims) return send(res, 401, { message: 'not signed in' })
+      const r = await fileRequest(db, claims, req.method as 'POST' | 'GET' | 'DELETE', object[1]!, object[2]!, new Uint8Array(raw), req.headers['content-type'])
+      if (r.status !== 200 || req.method !== 'GET') return send(res, r.status, { message: r.message ?? 'ok' })
+      res.writeHead(200, { 'content-type': r.type!, 'access-control-allow-origin': '*' })
+      return void res.end(r.bytes)
+    }
+    const text = raw.toString()
+    const body = text ? JSON.parse(text) : {}
     if (url.pathname === '/auth/v1/otp') {
       const code = process.env.DEV_OTP ?? String(randomInt(100_000, 1_000_000))
       codes.set(body.phone, code)

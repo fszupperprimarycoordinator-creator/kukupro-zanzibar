@@ -3,12 +3,14 @@ import { go, read, useAction, useApp, useCan, useForm } from '../app-context'
 import { Badge, Button, Card, Check, CorrectSheet, DataTable, Empty, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
 import { WithdrawalNotes } from './Health'
 import { CountLine } from '../charts'
+import { Attachments } from './Documents'
 import * as c from '../../data/commands'
 import { addDays, daysBetween } from '../../domain/dates'
 import { ageInDays, birdSign, henDayPercent, liveBirds, mortality } from '../../domain/flock'
 import { netStock } from '../../domain/inventory'
 import { profitAndLoss } from '../../domain/finance'
 import { financeData } from '../../reports/build'
+import { depositUse } from '../../domain/finance'
 import { formatInt, formatPercent, formatQty, fromMilli } from '../../domain/units'
 import { GROUPS, type Batch, type BirdMovement, type EggLog, type House } from '../../domain/schemas'
 
@@ -130,6 +132,7 @@ export function Flock({ id }: { id: string }) {
       {b.status === 'active' && can('flock.manage') && <div className="row"><Button onClick={() => setOpen('transfer')}>{t('flock.transfer')}</Button><Button onClick={() => setOpen('count')}>{t('flock.count_fix')}</Button><Button onClick={() => setOpen('close')}>{t('flock.close')}</Button></div>}
       <Card title={t('flock.history')}>{history.length === 0 ? <Empty>{t('flock.no_history')}</Empty> : <DataTable label={t('flock.history')} head={[{ title: t('f.date') }, { title: t('f.record') }, { title: t('f.quantity'), num: true }, { title: t('f.action') }]} rows={history.slice(0, 60).map((h) => [date(h.date), <><span className={h.gone ? 'struck' : ''}>{h.label}</span>{h.note && <><br /><span className="hint">{h.note}</span></>}</>, <span className={h.gone ? 'struck' : ''}>{h.value}</span>, h.gone ? <Badge>{t('mv.corrected')}</Badge> : h.fix && can('flock.manage') && b.status === 'active' ? <Button kind="quiet" onClick={() => setOpen(h.fix)}>{t('act.correct')}</Button> : ''])} />}</Card>
     </>}
+    <Attachments table="flock_batches" id={id} />
     {open === 'edit' && <BatchForm batch={b} onClose={close} />}
     {open === 'arrival' && <Arrival batch={b} onClose={close} />}
     {open === 'transfer' && <Transfer batch={b} onClose={close} />}
@@ -147,11 +150,12 @@ export function Arrival({ batch, onClose }: { batch: Batch; onClose: () => void 
   const { f, set } = useForm({ date: today, received: '', hatch: '', chicks: '', typed: false, transport: '', due: '', paid: true, method: 'cash' as c.ArrivalInput['method'] })
   const order = data.orders.find((o) => o.kind === 'chicks' && o.status === 'ordered' && o.lines.some((l) => l.batch_id === batch.id))
   const price = order?.lines.find((l) => l.batch_id === batch.id)?.unit_price_tzs ?? null
+  const deposit = order ? depositUse(data.expenses, data.payments).unused.get(order.id) ?? 0 : 0
   // The agreed price is a starting point; the invoice decides.
   const received = (v: string) => { set('received')(v); if (!f.typed && price !== null) { const n = Number(v.replaceAll(',', '')); set('chicks')(n > 0 && Number.isInteger(n) ? String(n * price) : '') } }
   return <Sheet title={`${t('flock.arrival')}: ${batch.code}`} onClose={onClose}><form onSubmit={(e) => { e.preventDefault(); void run(() => c.recordArrival(actor, { batchId: batch.id, date: read.date(f.date, t('f.date')), received: read.int(f.received, t('flock.received')), hatchDate: f.hatch || null, chickCost: read.int(f.chicks, t('flock.chick_cost'), 0), transportCost: read.int(f.transport, t('flock.transport_cost'), 0), paid: f.paid, method: f.method, dueDate: f.paid ? null : f.due || null })).then((ok) => ok && onClose()) }}>
     <NumField label={t('flock.received')} hint={`${t('flock.arrival_note')} (${t('flock.ordered')}: ${formatInt(batch.birds_ordered + batch.extra_birds)})`} value={f.received} onChange={received} />
-    {order && <Note>{t('po.arrival_note', { order: order.order_no, supplier: data.suppliers.find((s) => s.id === order.supplier_id)?.name ?? '' })}</Note>}
+    {order && <Note>{t('po.arrival_note', { order: order.order_no, supplier: data.suppliers.find((s) => s.id === order.supplier_id)?.name ?? '' })}{deposit > 0 && ` ${t('po.advance_used', { amount: formatInt(deposit) })}`}</Note>}
     <div className="two"><TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /><TextField type="date" max={f.date} optional label={t('flock.hatched')} value={f.hatch} onChange={set('hatch')} /></div>
     {can('finance') && <><div className="two"><NumField optional label={t('flock.chick_cost')} value={f.chicks} onChange={(v) => { set('typed')(true); set('chicks')(v) }} /><NumField optional label={t('flock.transport_cost')} value={f.transport} onChange={set('transport')} /></div><Check label={t('flock.paid_now')} value={f.paid} onChange={set('paid')} />{f.paid ? <Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /> : <TextField type="date" optional label={t('po.due')} value={f.due} onChange={set('due')} />}</>}
     <FormFoot onCancel={onClose} busy={busy} error={error} />

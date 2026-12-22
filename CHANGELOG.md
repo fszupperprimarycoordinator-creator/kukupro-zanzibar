@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-22
+Phase 2, deposits, tasks and documents.
+
+### Added
+- Money paid to a supplier in advance, used up by that order's deliveries; money returned; alert for money left with a supplier
+- Tasks, once or repeating, for a house or a person, with history and alerts
+- Photos and PDFs on flocks, health records, orders, suppliers, expenses, sales and tasks; permits with expiry alerts
+- Location and camera data removed from photos; files downloaded only when opened
+- Tasks report, and photos and documents report; backups can include files
+- Server migration `0007` with a private storage bucket; phones and backups from earlier versions are upgraded automatically
+
+### Changed
+- "Paid now" on a delivery pays only what a deposit does not cover
+
 ## 0.4.0 - 2026-12-22
 Phase 2, purchasing.
 

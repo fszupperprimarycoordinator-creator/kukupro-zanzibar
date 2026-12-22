@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import type { PGlite } from '@electric-sql/pglite'
-import { callRpc, type Claims } from '../server/pg'
+import { callRpc, fileRequest, type Claims } from '../server/pg'
 import { db, newId, openDb, useDatabase, type KukuDb } from '../src/data/db'
 import { createFarm, recordArrival, type DailyLogInput, type FarmDraft } from '../src/data/commands'
-import type { Remote } from '../src/data/remote'
+import { RemoteError, type Remote } from '../src/data/remote'
 import { today } from '../src/domain/dates'
 import type { Batch, BirdMovement, Group } from '../src/domain/schemas'
 
@@ -33,7 +33,15 @@ export const log = (batchId: string, over: Partial<DailyLogInput> = {}): DailyLo
   id: newId(), batchId, date: TODAY, deaths: 0, suspectedCause: '', culls: 0, feeds: [], water: 'ok', waterLitres: null, eggs: null, observations: '', healthNote: '', ...over,
 })
 export function pgRemote(server: PGlite, claims: Claims): Remote {
+  const file = async (method: 'POST' | 'GET' | 'DELETE', path: string, data?: ArrayBuffer, mime?: string) => {
+    const r = await fileRequest(server, claims, method, 'farm-files', path, data && new Uint8Array(data), mime)
+    if (r.status !== 200) throw new RemoteError(r.status, r.message ?? '')
+    return r
+  }
   return {
+    upload: async (path, data, mime) => void (await file('POST', path, data, mime)),
+    download: async (path) => new Uint8Array((await file('GET', path)).bytes!).buffer,
+    remove: async (path) => void (await file('DELETE', path)),
     requestCode: async () => {}, verifyCode: async () => { throw new Error('unused') },
     // Through JSON, as over HTTP.
     rpc: async (name, args) => JSON.parse(JSON.stringify(await callRpc(server, claims, name, args))),

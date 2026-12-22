@@ -1,4 +1,4 @@
-import { paidAmount } from './finance'
+import { depositUse, paidAmount } from './finance'
 import { netBirds } from './flock'
 import { netStock } from './inventory'
 import { priceOf } from './units'
@@ -72,8 +72,9 @@ export function bills(expenses: readonly Expense[], payments: readonly Payment[]
   const reversed = new Set(expenses.map((e) => e.reverses_id))
   const by = new Map<string, Payment[]>()
   for (const p of payments) if (p.expense_id && (!asOf || p.payment_date <= asOf)) by.set(p.expense_id, [...(by.get(p.expense_id) ?? []), p])
+  const deposits = depositUse(expenses, payments, asOf).byExpense
   return expenses.filter((e) => !e.reverses_id && !reversed.has(e.id) && e.treatment !== 'opening_stock' && (!asOf || e.expense_date <= asOf)).map((expense) => {
-    const paid = paidAmount(by.get(expense.id) ?? [])
+    const paid = paidAmount(by.get(expense.id) ?? []) + (deposits.get(expense.id) ?? 0)
     return { expense, paid, balance: expense.amount_tzs - paid }
   })
 }
@@ -82,13 +83,22 @@ export const sameName = (a: string, b: string): boolean => a.trim().toLowerCase(
 export function supplierOf(e: Pick<Expense, 'supplier_id' | 'supplier'>, suppliers: readonly Supplier[]): string | null {
   return e.supplier_id ?? (e.supplier ? suppliers.find((s) => sameName(s.name, e.supplier))?.id ?? null : null)
 }
-export interface Account { supplierId: string | null; bills: Bill[]; owed: number; overdue: number; oldestDue: string | null }
+export interface Account { supplierId: string | null; bills: Bill[]; owed: number; overdue: number; oldestDue: string | null
+  /** Paid on orders before delivery and not used yet. */
+  advance: number }
 /** One account per supplier with purchases, plus one (null) for purchases without a listed supplier. */
-export function accounts(d: { suppliers: readonly Supplier[]; expenses: readonly Expense[]; payments: readonly Payment[] }, on: string): Account[] {
+export function accounts(d: { suppliers: readonly Supplier[]; expenses: readonly Expense[]; payments: readonly Payment[]; orders: readonly PurchaseOrder[] }, on: string): Account[] {
   const map = new Map<string | null, Account>()
+  const blank = (supplierId: string | null): Account => ({ supplierId, bills: [], owed: 0, overdue: 0, oldestDue: null, advance: 0 })
+  for (const [orderId, amount] of depositUse(d.expenses, d.payments).unused) {
+    const id = d.orders.find((o) => o.id === orderId)?.supplier_id ?? null
+    const a = map.get(id) ?? blank(id)
+    a.advance += amount
+    map.set(id, a)
+  }
   for (const bill of bills(d.expenses, d.payments)) {
     const id = supplierOf(bill.expense, d.suppliers)
-    const a = map.get(id) ?? { supplierId: id, bills: [], owed: 0, overdue: 0, oldestDue: null }
+    const a = map.get(id) ?? blank(id)
     a.bills.push(bill)
     a.owed += bill.balance
     const due = bill.expense.due_date

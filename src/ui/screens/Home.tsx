@@ -5,6 +5,7 @@ import { ageInDays, liveBirds, netBirds, netEggs } from '../../domain/flock'
 import { stockOnHand } from '../../domain/inventory'
 import { cashFlow } from '../../domain/finance'
 import { formatInt, formatQty } from '../../domain/units'
+import { openTasks } from '../../domain/tasks'
 import { monthStart } from '../../domain/dates'
 import { useDate } from '../kit'
 
@@ -38,6 +39,7 @@ export function Home() {
       <Stat label={t('home.live')} value={formatInt(liveBirds(d.birds.filter((m) => activeIds.has(m.batch_id))))} />
       <Stat label={t('home.deaths')} value={formatInt(netBirds(d.birds, ['death'], today, today))} />
       <Stat label={t('home.eggs')} value={formatInt(netEggs(d.eggs, today, today).total)} />
+      <Stat label={t('home.tasks')} value={formatInt(openTasks(d.tasks, d.taskEvents).filter((x) => x.due && x.due <= today).length)} />
       {can('stock.read') && <Stat label={t('home.feed')} value={`${formatQty(feed, 0)} kg`} />}
       {can('sales') && <Stat label={t('home.sales')} value={formatInt(sold)} sub="TZS" />}
       {can('finance') && <Stat label={t('home.cash')} value={formatInt(cashFlow(d, monthStart(today), today).net)} sub="TZS" />}

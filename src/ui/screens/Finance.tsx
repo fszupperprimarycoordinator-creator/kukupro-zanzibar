@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { read, useAction, useApp, useForm } from '../app-context'
 import { Badge, Button, Card, Check, Choice, CorrectSheet, Empty, FormFoot, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
+import { Attachments } from './Documents'
 import { PayForm } from './Sales'
 import { pickedSupplier, SupplierField } from './Purchases'
 import * as c from '../../data/commands'
-import { cashFlow, paidAmount, profitAndLoss } from '../../domain/finance'
+import { bills } from '../../domain/purchasing'
+import { cashFlow, profitAndLoss } from '../../domain/finance'
 import { financeData } from '../../reports/build'
 import { formatInt } from '../../domain/units'
 import { monthStart } from '../../domain/dates'
@@ -17,10 +19,12 @@ export function Finance() {
   const { busy, error, run, setError } = useAction(t)
   const [from, setFrom] = useState(monthStart(today))
   const [to, setTo] = useState(today)
-  const [open, setOpen] = useState<'add' | { pay: Expense } | { fix: Expense } | null>(null)
+  const [open, setOpen] = useState<'add' | { pay: Expense } | { fix: Expense } | { files: Expense } | null>(null)
   const close = () => { setOpen(null); setError(null) }
   const p = profitAndLoss(financeData(data), from, to)
   const cash = cashFlow(data, from, to)
+  const balances = new Map(bills(data.expenses, data.payments).map((b) => [b.expense.id, b.balance]))
+  const files = (id: string) => data.documents.filter((d) => d.linked_id === id && d.status === 'active').length
   const reversed = new Set(data.expenses.map((e) => e.reverses_id))
   const stockLinked = new Set(data.stock.map((m) => m.expense_id))
   const expenses = data.expenses.filter((e) => !e.reverses_id && e.expense_date >= from && e.expense_date <= to).sort((a, b) => b.expense_date.localeCompare(a.expense_date))
@@ -29,14 +33,15 @@ export function Finance() {
     <div className="two"><TextField type="date" label={t('f.from')} value={from} max={to} onChange={(v) => v && setFrom(v)} /><TextField type="date" label={t('f.to')} value={to} max={today} onChange={(v) => v && setTo(v)} /></div>
     <dl className="stats"><Stat label={t('fin.revenue')} value={formatInt(p.revenue)} /><Stat label={t('fin.costs')} value={formatInt(p.totalCosts)} /><Stat label={t('fin.result')} value={formatInt(p.result)} sub="TZS" /></dl>
     <Card title={t('fin.pnl')}>{p.revenue === 0 && p.totalCosts === 0 ? <Empty>{t('fin.no_data')}</Empty> : <dl className="money-lines">{lines(p.revenueByProduct, 'prod')}<div className="sum"><dt>{t('fin.revenue')}</dt><dd>{formatInt(p.revenue)}</dd></div>{lines(p.costs, 'ec')}<div className="sum"><dt>{t('fin.costs')}</dt><dd>{formatInt(p.totalCosts)}</dd></div><div className="sum"><dt>{t('fin.result')} (TZS)</dt><dd>{formatInt(p.result)}</dd></div></dl>}{p.uncostedItems.length > 0 && <Note tone="warn">{t('fin.uncosted', { items: p.uncostedItems.join(', ') })}</Note>}<p className="hint">{t('fin.basis')}</p></Card>
-    <Card title={t('fin.cash')}><dl className="money-lines"><div><dt>{t('fin.received')}</dt><dd>{formatInt(cash.received)}</dd></div><div><dt>{t('fin.paid_operating')}</dt><dd>{formatInt(-cash.paidOperating)}</dd></div><div><dt>{t('fin.paid_capital')}</dt><dd>{formatInt(-cash.paidCapital)}</dd></div><div className="sum"><dt>{t('fin.net_cash')} (TZS)</dt><dd>{formatInt(cash.net)}</dd></div><div><dt>{t('fin.receivables')}</dt><dd>{formatInt(cash.receivables)}</dd></div><div><dt>{t('fin.payables')}</dt><dd>{formatInt(cash.payables)}</dd></div></dl><p className="hint">{t('fin.cash_basis')}</p></Card>
+    <Card title={t('fin.cash')}><dl className="money-lines"><div><dt>{t('fin.received')}</dt><dd>{formatInt(cash.received)}</dd></div><div><dt>{t('fin.paid_operating')}</dt><dd>{formatInt(-cash.paidOperating)}</dd></div><div><dt>{t('fin.paid_capital')}</dt><dd>{formatInt(-cash.paidCapital)}</dd></div><div className="sum"><dt>{t('fin.net_cash')} (TZS)</dt><dd>{formatInt(cash.net)}</dd></div><div><dt>{t('fin.receivables')}</dt><dd>{formatInt(cash.receivables)}</dd></div><div><dt>{t('fin.payables')}</dt><dd>{formatInt(cash.payables)}</dd></div>{cash.advances > 0 && <div><dt>{t('fin.advances')}</dt><dd>{formatInt(cash.advances)}</dd></div>}</dl><p className="hint">{t('fin.cash_basis')}</p></Card>
     <Card title={t('fin.expenses')} actions={<a href="#/purchases">{t('nav.purchases')}</a>}>{expenses.length === 0 ? <Empty>{t('fin.none')}</Empty> : <ul className="list">{expenses.map((e) => {
       const gone = reversed.has(e.id)
-      const due = e.treatment === 'opening_stock' || gone ? 0 : e.amount_tzs - paidAmount(data.payments.filter((x) => x.expense_id === e.id))
-      return <li key={e.id}><div className="item"><span><strong className={gone ? 'struck' : ''}>{e.description || t(`ec.${e.category}`)}</strong><br /><span className="hint">{date(e.expense_date)} · {t(`ec.${e.category}`)} · {t(`tr.${e.treatment}`)}</span></span><span className="end">{formatInt(e.amount_tzs)}<br />{gone ? <Badge>{t('mv.corrected')}</Badge> : <>{due > 0 && <Button kind="quiet" onClick={() => setOpen({ pay: e })}>{t('fin.unpaid', { amount: formatInt(due) })} · {t('fin.pay')}</Button>}{!stockLinked.has(e.id) && <Button kind="quiet" onClick={() => setOpen({ fix: e })}>{t('act.correct')}</Button>}</>}</span></div></li>
+      const due = balances.get(e.id) ?? 0
+      return <li key={e.id}><div className="item"><span><strong className={gone ? 'struck' : ''}>{e.description || t(`ec.${e.category}`)}</strong><br /><span className="hint">{date(e.expense_date)} · {t(`ec.${e.category}`)} · {t(`tr.${e.treatment}`)}</span></span><span className="end">{formatInt(e.amount_tzs)}<br />{gone ? <Badge>{t('mv.corrected')}</Badge> : <>{due > 0 && <Button kind="quiet" onClick={() => setOpen({ pay: e })}>{t('fin.unpaid', { amount: formatInt(due) })} · {t('fin.pay')}</Button>}<Button kind="quiet" label={`${files(e.id) > 0 ? t('doc.count', { n: files(e.id) }) : `+ ${t('doc.kind.receipt')}`}: ${e.description || t(`ec.${e.category}`)}`} onClick={() => setOpen({ files: e })}>{files(e.id) > 0 ? t('doc.count', { n: files(e.id) }) : `+ ${t('doc.kind.receipt')}`}</Button>{!stockLinked.has(e.id) && <Button kind="quiet" onClick={() => setOpen({ fix: e })}>{t('act.correct')}</Button>}</>}</span></div></li>
     })}</ul>}</Card>
+    {open && typeof open === 'object' && 'files' in open && <Sheet title={open.files.description || t(`ec.${open.files.category}`)} onClose={close}><Attachments bare table="expenses" id={open.files.id} /></Sheet>}
     {open === 'add' && <ExpenseForm onClose={close} />}
-    {open && typeof open === 'object' && 'pay' in open && <PayForm title={t('fin.pay')} balance={open.pay.amount_tzs - paidAmount(data.payments.filter((x) => x.expense_id === open.pay.id))} onClose={close} onSave={(v) => c.payExpense(actor, open.pay.id, v.amount, v.date, v.method, v.reference)} />}
+    {open && typeof open === 'object' && 'pay' in open && <PayForm title={t('fin.pay')} balance={balances.get(open.pay.id) ?? 0} onClose={close} onSave={(v) => c.payExpense(actor, open.pay.id, v.amount, v.date, v.method, v.reference)} />}
     {open && typeof open === 'object' && 'fix' in open && <CorrectSheet title={t('act.correct')} note={t('mv.correct_note')} busy={busy} error={error} onClose={close} onSave={(r) => run(() => c.reverseExpense(actor, open.fix.id, r)).then((ok) => { if (ok) close() })} />}
   </Page>
 }

@@ -140,8 +140,10 @@ export const PAYMENT_METHODS = ['cash', 'mobile_money', 'bank', 'other'] as cons
 export const payment = z.object({
   ...base,
   direction: z.enum(['in', 'out']), sale_id: uuid.nullable(), expense_id: uuid.nullable(),
+  /** A deposit paid before delivery (out), or money the supplier returned (in). */
+  order_id: uuid.nullable().default(null),
   amount_tzs: positive, payment_date: date, method: z.enum(PAYMENT_METHODS), reference: text(120), reverses_id: uuid.nullable(),
-}).refine((p) => (p.direction === 'in' ? p.sale_id && !p.expense_id : p.expense_id && !p.sale_id), { message: 'payment_target', path: ['direction'] })
+}).refine((p) => [p.sale_id, p.expense_id, p.order_id].filter(Boolean).length === 1 && !(p.sale_id && p.direction === 'out') && !(p.expense_id && p.direction === 'in'), { message: 'payment_target', path: ['direction'] })
 
 export const CONFIDENCE = ['missing', 'illustrative', 'user_entered', 'verified_quote'] as const
 export const COST_TYPES = ['capital', 'pre_operating', 'livestock', 'monthly'] as const
@@ -250,6 +252,25 @@ export const purchaseOrder = z.object({
 }).refine((o) => !o.expected_date || o.expected_date >= o.order_date, { message: 'expected_before_order', path: ['expected_date'] })
   .refine((o) => o.lines.every((l) => (o.kind === 'stock' ? l.item_id && !l.batch_id : l.batch_id && !l.item_id)), { message: 'order_lines', path: ['lines'] })
   .refine((o) => new Set(o.lines.map((l) => l.item_id ?? l.batch_id)).size === o.lines.length, { message: 'order_same_item', path: ['lines'] })
+export const task = z.object({
+  ...base,
+  title: name, notes: text(1000), due_date: date.nullable(), repeat_days: z.number().int().min(1).max(365).nullable(),
+  /** Where it is done, and the team member it is for. Neither can change later: see guard_task() on the server. */
+  house_id: uuid.nullable(), assigned_to: uuid.nullable(),
+  urgent: z.boolean(), status: z.enum(['active', 'cancelled']), cancel_reason: text(500),
+}).refine((t) => !t.repeat_days || t.due_date, { message: 'repeat_needs_date', path: ['due_date'] })
+export const taskEvent = z.object({ ...base, task_id: uuid, event_date: date, note: text(500), reverses_id: uuid.nullable() })
+export const DOCUMENT_KINDS = ['photo', 'receipt', 'permit', 'certificate', 'label', 'contract', 'other'] as const
+export const LINKS = ['flock_batches', 'health_events', 'treatment_records', 'expenses', 'purchase_orders', 'suppliers', 'sales', 'tasks'] as const
+export const MAX_FILE_BYTES = 5 * 1024 * 1024
+/** Describes a photo or PDF. The file itself is in the device's `files` store and the server's private bucket. */
+export const document = z.object({
+  ...base,
+  title: name, kind: z.enum(DOCUMENT_KINDS), doc_date: date, expiry_date: date.nullable(), notes: text(1000),
+  linked_table: z.enum(LINKS).nullable(), linked_id: uuid.nullable(),
+  mime: z.enum(['image/jpeg', 'application/pdf']), size_bytes: z.number().int().min(1).max(MAX_FILE_BYTES),
+  status: z.enum(['active', 'void']), void_reason: text(500),
+}).refine((d) => (d.linked_table === null) === (d.linked_id === null), { message: 'invalid_link', path: ['linked_id'] })
 export const auditEvent = z.object({
   ...base, action: z.string().max(60), table_name: z.string().max(60), record_id: uuid,
   reason: text(500), before: z.unknown(), after: z.unknown(),
@@ -264,6 +285,7 @@ export const SCHEMAS = {
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
   weight_samples: weightSample, breed_profiles: growthProfile,
   suppliers: supplier, purchase_orders: purchaseOrder,
+  tasks: task, task_events: taskEvent, documents: document,
 } as const
 export type TableName = keyof typeof SCHEMAS
 export type Row<T extends TableName> = z.infer<(typeof SCHEMAS)[T]>
@@ -272,7 +294,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
-  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders',
+  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders', 'tasks', 'documents',
 ])
 
 export type Farm = Row<'farms'>
@@ -296,6 +318,10 @@ export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
 export type WeightSample = Row<'weight_samples'>
 export type GrowthProfile = Row<'breed_profiles'>
+export type Task = Row<'tasks'>
+export type TaskEvent = Row<'task_events'>
+export type FarmDocument = Row<'documents'>
+export type LinkTable = (typeof LINKS)[number]
 export type Supplier = Row<'suppliers'>
 export type PurchaseOrder = Row<'purchase_orders'>
 export type AuditEvent = Row<'audit_events'>

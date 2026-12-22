@@ -44,6 +44,18 @@ async function build(userId: string, t: Translate): Promise<string> {
   await c.receiveOrder(actor, { id: newId(), orderId: order, date: addDays(now, -9), lines: [{ lineId: line, quantityMilli: toMilli(20), entered: '20', cost: 1_160_000, lot: '', expiryDate: null }], deliveryCharge: 0, paid: false, method: 'cash', dueDate: addDays(now, 5), notes: '' })
   await c.saveOrder(actor, newId(), { supplier_id: hatchery, kind: 'chicks', order_date: addDays(now, -6), expected_date: addDays(now, 14), terms: '', notes: '', lines: [{ id: newId(), item_id: null, batch_id: batch('kienyeji').id, quantity_milli: toMilli(1_030), unit: t('unit.bird'), unit_milli: 1000, unit_price_tzs: 2_000 }] }, true)
 
+  const [chickOrder] = (await db.purchase_orders.where('farm_id').equals(farmId).toArray()).filter((o) => o.kind === 'chicks')
+  await c.payDeposit(actor, { orderId: chickOrder!.id, amount: 500_000, date: addDays(now, -5), method: 'mobile_money', reference: '' })
+
+  // Tasks and one document. The PDF is a blank page made here.
+  const task = (title: string, due: number, repeat: number | null, house: string | null, urgent = false) => c.saveTask(actor, null, { title, notes: '', due_date: addDays(now, due), repeat_days: repeat, house_id: house, assigned_to: null, urgent })
+  const cleaning = await task(t('demo.task_clean'), -6, 3, batch('layers').house_id)
+  await c.finishTask(actor, { id: newId(), taskId: cleaning, date: addDays(now, -3), note: '' })
+  await task(t('demo.task_repair'), -1, null, batch('broiler').house_id)
+  await task(t('demo.task_plan'), 5, null, null)
+  const page = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
+  await c.addDocument(actor, newId(), { title: 'Demo permit (fictional)', kind: 'permit', doc_date: addDays(now, -345), expiry_date: addDays(now, 20), notes: '' }, null, { data: new TextEncoder().encode(page).buffer as ArrayBuffer, mime: 'application/pdf' })
+
   // Two weeks of rounds, with a fixed pattern so the demo is the same every time.
   for (let ago = 14; ago >= 1; ago--) {
     const date = addDays(now, -ago)

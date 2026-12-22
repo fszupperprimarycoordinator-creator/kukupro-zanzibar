@@ -12,7 +12,7 @@ const clean = (r: AnyRow): AnyRow => {
 }
 const PUSH_SIZE = 25
 /** Tells the server which tables this app can store. Raise it together with the database version. */
-const SCHEMA = 4
+const SCHEMA = 5
 
 // ---------------------------------------------------------------- queue rules
 
@@ -114,6 +114,8 @@ async function pull(remote: Remote, farmId: string): Promise<void> {
       const waiting = await db.ops.where('farm_id').equals(farmId).toArray()
       for (const change of page.changes) {
         const record = clean(change.record)
+        // Removed by someone: the copy on this phone goes too.
+        if (change.table === 'documents' && 'status' in record && record.status === 'void') await db.files.where('id').equals(record.id).and((f) => f.state !== 'delete').delete()
         const holders = waiting.filter((op) => op.mutations.some((m) => m.type === 'update' && m.record.id === record.id))
         if (holders.length === 0) { await table(change.table).put(record); continue }
         // Never overwrite an unsent local edit; keep the newest server copy for the conflict screen.
@@ -123,6 +125,44 @@ async function pull(remote: Remote, farmId: string): Promise<void> {
     })
     if (!page.more) return
   }
+}
+
+// ---------------------------------------------------------------- photos and documents
+
+const pathOf = (f: { farm_id: string; id: string }) => `${f.farm_id}/${f.id}`
+const refused = (e: unknown): e is RemoteError => e instanceof RemoteError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status)
+/** Sends files after all records, so a large photo never holds up a death or a sale. */
+async function syncFiles(remote: Remote, farmId: string): Promise<void> {
+  const ids = await db.files.where('state').anyOf('upload', 'delete').primaryKeys()
+  for (const id of ids) {
+    const [f, doc] = [await db.files.get(id), await db.documents.get(id)]
+    if (!f || f.farm_id !== farmId || !doc) continue
+    // The server only takes or removes a file once it has the matching record.
+    const waiting = (await db.ops.where('farm_id').equals(farmId).toArray()).some((op) => op.mutations.some((m) => m.record.id === id))
+    if (waiting) continue
+    if (f.state === 'delete') {
+      try { await remote.remove(pathOf(f)) } catch (e) { if (!refused(e)) throw e }
+      await db.files.delete(id)
+    } else if (f.data && doc.status === 'active') {
+      let state: 'ready' | 'failed' = 'ready'
+      // "Duplicate" means an earlier attempt arrived but its reply was lost.
+      try { await remote.upload(pathOf(f), f.data, f.mime) } catch (e) { if (!refused(e)) throw e; if (!/duplicate|already exists/i.test(e.message)) state = 'failed' }
+      await db.files.where('id').equals(id).and((x) => x.state === 'upload').modify({ state })
+    }
+  }
+}
+/** Files are not downloaded with the records, only when someone opens one, to save mobile data. */
+export async function fetchFile(farmId: string, id: string, remote: Remote | null = configured): Promise<void> {
+  if (await db.files.get(id)) return
+  const doc = await db.documents.get(id)
+  if (!remote || !doc || doc.status !== 'active') throw new AppError('file_missing')
+  let data: ArrayBuffer
+  try { data = await remote.download(pathOf({ farm_id: farmId, id })) } catch (e) { throw new AppError(refused(e) ? 'file_missing' : 'file_offline') }
+  await db.files.put({ id, farm_id: farmId, mime: doc.mime, data, state: 'ready' })
+}
+export async function retryFile(id: string): Promise<void> {
+  await db.files.update(id, { state: 'upload' })
+  requestSync()
 }
 
 export type AccessMap = Record<string, Access>
@@ -142,7 +182,7 @@ async function refreshAccess(remote: Remote): Promise<AccessMap> {
 /** Signs out and removes cloud farms from this device. Refuses while anything has not been sent. */
 export async function signOutAndClear(): Promise<void> {
   const access = (await kvGet<AccessMap>('access')) ?? {}
-  for (const id of Object.keys(access)) if (await db.ops.where('farm_id').equals(id).count()) throw new AppError('unsent_changes')
+  for (const id of Object.keys(access)) if (await db.ops.where('farm_id').equals(id).count() || await db.files.where('farm_id').equals(id).and((f) => f.state !== 'ready').count()) throw new AppError('unsent_changes')
   for (const id of Object.keys(access)) await forgetFarm(id)
   await db.kv.bulkDelete(['session', 'access', 'farm'])
 }
@@ -150,6 +190,8 @@ export async function signOutAndClear(): Promise<void> {
 async function forgetFarm(farmId: string): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     for (const t of TABLES) await table(t).where('farm_id').equals(farmId).delete()
+    // A photo that was never sent is kept with its unsent record.
+    await db.files.where('farm_id').equals(farmId).and((f) => f.state !== 'upload').delete()
     await db.ops.where('farm_id').equals(farmId).modify({ status: 'rejected', error: 'access_changed' })
     await db.kv.delete(`cursor:${farmId}`)
   })
@@ -164,6 +206,7 @@ export async function syncOnce(remote: Remote): Promise<void> {
     await push(remote, farmId)
     await pull(remote, farmId)
   }
+  for (const farmId of Object.keys(access)) await syncFiles(remote, farmId)
 }
 
 // ---------------------------------------------------------------- resolving problems
@@ -228,7 +271,7 @@ export async function discard(seq: number): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     for (const op of (await withDependents(seq)).reverse()) {
       for (const m of [...op.mutations].reverse()) {
-        if (m.type === 'insert') await table(m.table).delete(m.record.id)
+        if (m.type === 'insert') { await table(m.table).delete(m.record.id); if (m.table === 'documents') await db.files.delete(m.record.id) }
         else if (m.before && op.error !== 'access_changed') await table(m.table).put(op.server?.record.id === m.record.id ? op.server.record : m.before)
       }
       await db.ops.delete(op.seq!)

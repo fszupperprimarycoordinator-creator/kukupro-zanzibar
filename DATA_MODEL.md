@@ -35,12 +35,17 @@ Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts
 | `inventory_movements` | ledger | Every change in stock, lot, expiry | A delivery points to its order line |
 | `sale_items` | append-only | Product, quantity, price | Line total recalculated by the database |
 | `expenses` | ledger | Amount, category, treatment | `operating`, `stock`, `capital` or `opening_stock`. May point to a supplier and order, with a due date |
-| `payments` | ledger | Money in or out | Belongs to exactly one sale or expense |
+| `payments` | ledger | Money in or out | Belongs to exactly one sale, expense or order. On an order: a deposit (out) or money returned (in) |
+| `tasks` | editable | What, where, for whom, due, repeat | House and person are fixed; the app cancels the task and makes a new one. Cancelled is final |
+| `task_events` | ledger | Each time a task was done | What is due next is calculated from these |
+| `documents` | editable to void | Title, type, dates, the record it belongs to | Visible to whoever can see that record. Void is final and deletes the file |
 | `audit_events` | append-only | Reason, before and after | |
 | `sync_operations` | server only | IDs already applied | Makes retries harmless |
 | `server_audit_log` | server only | Every change the server made | Clients cannot write to it |
 
-On the phone only: `ops` (queue of unsent operations) and `kv` (language, session, setup draft, sync position).
+The files themselves are in the private storage bucket `farm-files`, named `<farm>/<document>`.
+
+On the phone only: `files` (photos and PDFs), `ops` (queue of unsent operations) and `kv` (language, session, setup draft, sync position).
 
 ## Required entities and where they are
 | Entity in the brief | Now |
@@ -56,7 +61,8 @@ On the phone only: `ops` (queue of unsent operations) and `kv` (language, sessio
 | app_settings | `farms` fields and phone `kv` |
 | veterinary_visits | `health_events` of kind `professional`; a planned visit is a calendar check |
 | purchase_orders | `purchase_orders`; received quantities and balances are calculated from the ledgers |
-| tasks, documents | **Planned, Phase 2** |
+| tasks | `tasks`, `task_events` |
+| documents | `documents`, and the storage bucket `farm-files` |
 | market_price_observations | **Planned, Phase 4** |
 
 ## Changing the schema

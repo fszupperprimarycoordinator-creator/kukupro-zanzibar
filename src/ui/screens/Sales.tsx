@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { errorText, go, read, useAction, useApp, useForm } from '../app-context'
 import { Badge, Button, Card, Choice, CorrectSheet, DataTable, Empty, ErrorLine, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
+import { Attachments } from './Documents'
 import * as c from '../../data/commands'
 import { newId } from '../../data/db'
 import { invoiceTotal, lineTotal, saleBalance } from '../../domain/finance'
@@ -129,6 +130,7 @@ export function SalePage({ id }: { id: string }) {
     {sale.status === 'void' && <Note>{t('sale.voided')}: {sale.void_reason}</Note>}
     {sale.withdrawal_note && <Note tone="warn">{t('sale.overridden')}: {sale.withdrawal_note}</Note>}
     {payments.length > 0 && <Card title={t('sale.payments')}><DataTable label={t('sale.payments')} head={[{ title: t('f.date') }, { title: t('f.method') }, { title: 'TZS', num: true }]} rows={payments.sort((a, b) => a.payment_date.localeCompare(b.payment_date)).map((p) => [date(p.payment_date), `${p.reverses_id ? `${t('sale.refund')} · ` : ''}${t(`method.${p.method}`)}${p.reference ? ` · ${p.reference}` : ''}`, `${p.reverses_id ? '−' : ''}${formatInt(p.amount_tzs)}`])} /></Card>}
+    <Attachments table="sales" id={id} />
     {open === 'pay' && <PayForm balance={balance} title={t('sale.add_payment')} onClose={() => setOpen(null)} onSave={(p) => c.payForSale(actor, id, p.amount, p.date, p.method, p.reference)} />}
     {open === 'void' && <CorrectSheet title={t('sale.void')} label={t('sale.void')} note={t('sale.void_note')} busy={busy} error={error} onClose={() => { setOpen(null); setError(null) }} onSave={(r) => run(() => c.voidSale(actor, id, r)).then((ok) => { if (ok) setOpen(null) })} />}
   </Page>
@@ -137,6 +139,6 @@ export function PayForm(p: { balance: number; title: string; note?: string; onCl
   const { t, today } = useApp()
   const methods = useMethods()
   const { busy, error, run } = useAction(t)
-  const { f, set } = useForm({ amount: String(p.balance), date: today, method: 'cash' as Payment['method'], reference: '' })
+  const { f, set } = useForm({ amount: p.balance > 0 ? String(p.balance) : '', date: today, method: 'cash' as Payment['method'], reference: '' })
   return <Sheet title={p.title} onClose={p.onClose}><form onSubmit={(e) => { e.preventDefault(); void run(() => p.onSave({ amount: read.int(f.amount, t('f.amount')), date: read.date(f.date, t('f.date')), method: f.method, reference: f.reference })).then((ok) => ok && p.onClose()) }}>{p.note && <Note>{p.note}</Note>}<div className="two"><NumField label={t('f.amount')} value={f.amount} onChange={set('amount')} /><TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /></div><Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /><TextField optional label={t('f.reference')} value={f.reference} onChange={set('reference')} /><FormFoot onCancel={p.onClose} busy={busy} error={error} /></form></Sheet>
 }

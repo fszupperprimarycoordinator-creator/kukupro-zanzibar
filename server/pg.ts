@@ -37,3 +37,24 @@ export async function callRpc(db: PGlite, claims: Claims | null, name: string, a
     return rows[0]!.r
   })
 }
+
+export interface FileReply { status: number; message?: string; type?: string; bytes?: Uint8Array }
+/** The few storage requests the app makes, under the same row rules as on Supabase. */
+export async function fileRequest(db: PGlite, claims: Claims, method: 'POST' | 'GET' | 'DELETE', bucket: string, name: string, bytes?: Uint8Array, type = ''): Promise<FileReply> {
+  const limits = (await db.query<{ file_size_limit: number; allowed_mime_types: string[] }>('select * from storage.buckets where id = $1', [bucket])).rows[0]
+  if (!limits) return { status: 404, message: 'Bucket not found' }
+  if (method === 'POST' && (!bytes || bytes.length > limits.file_size_limit || !limits.allowed_mime_types.includes(type))) return { status: 415, message: 'invalid_mime_type or size' }
+  try {
+    return await asUser(db, claims, async (tx) => {
+      if (method === 'POST') { await tx.query('insert into storage.objects (bucket_id, name, dev_type, dev_bytes) values ($1, $2, $3, $4)', [bucket, name, type, bytes]); return { status: 200 } }
+      const sql = method === 'GET' ? 'select dev_type, dev_bytes from storage.objects where bucket_id = $1 and name = $2' : 'delete from storage.objects where bucket_id = $1 and name = $2 returning dev_type, dev_bytes'
+      const row = (await tx.query<{ dev_type: string; dev_bytes: Uint8Array }>(sql, [bucket, name])).rows[0]
+      return row ? { status: 200, type: row.dev_type, bytes: row.dev_bytes } : { status: 404, message: 'Object not found' }
+    })
+  } catch (e) {
+    const code = (e as { code?: string }).code
+    if (code === '23505') return { status: 409, message: 'Duplicate' }
+    if (code === '42501') return { status: 403, message: 'new row violates row-level security policy' }
+    throw e
+  }
+}

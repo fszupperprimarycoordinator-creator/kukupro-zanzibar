@@ -24,8 +24,15 @@ export interface Operation {
   server: { table: TableName; record: Row<TableName> } | null
 }
 
+/** The bytes of a photo or PDF, kept apart from its record so lists stay fast. */
+export interface StoredFile {
+  id: string; farm_id: string; mime: string
+  data: ArrayBuffer | null
+  /** upload: still to send. delete: to be removed from the server. failed: the server refused it. */
+  state: 'upload' | 'ready' | 'delete' | 'failed'
+}
 type Tables = { [T in TableName]: Table<Row<T>, string> }
-export type KukuDb = Dexie & Tables & { ops: Table<Operation, number>; kv: EntityTable<{ key: string; value: unknown }, 'key'> }
+export type KukuDb = Dexie & Tables & { ops: Table<Operation, number>; files: Table<StoredFile, string>; kv: EntityTable<{ key: string; value: unknown }, 'key'> }
 
 export function openDb(name = 'kukupro'): KukuDb {
   const db = new Dexie(name) as KukuDb
@@ -56,6 +63,10 @@ export function openDb(name = 'kukupro'): KukuDb {
   db.version(4).stores({ suppliers: 'id, farm_id', purchase_orders: 'id, farm_id' }).upgrade(async (tx) => {
     await tx.table('expenses').toCollection().modify((e) => { e.supplier_id ??= null; e.order_id ??= null; e.due_date ??= null })
     await tx.table('inventory_movements').toCollection().modify((m) => { m.order_id ??= null; m.order_line_id ??= null })
+    await tx.table('kv').where('key').startsWith('cursor:').delete()
+  })
+  db.version(5).stores({ tasks: 'id, farm_id', task_events: 'id, farm_id, task_id', documents: 'id, farm_id', files: 'id, farm_id, state' }).upgrade(async (tx) => {
+    await tx.table('payments').toCollection().modify((p) => { p.order_id ??= null })
     await tx.table('kv').where('key').startsWith('cursor:').delete()
   })
   return db

@@ -45,7 +45,9 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 | Evenness | Share of birds weighed one by one that are within 10% of the average; 10 birds or more |
 | Revenue | Counted when sold, even if unpaid |
 | Feed and medicine cost | Counted when used, at average purchase cost |
-| Owed to a supplier | Purchases and costs in that supplier's name − payments. Entries without a link count if the name is identical |
+| Owed to a supplier | Purchases and costs in that supplier's name − payments − deposits used. Entries without a link count if the name is identical |
+| Paid in advance, unused | Deposits on an order − money returned − what its deliveries used, earliest due first. Calculated, never stored |
+| Next date of a repeating task | The last day it was done + its number of days |
 | Received on an order | Deliveries recorded against it, less corrections. Never typed in |
 | Operating result | Revenue − running costs. Excludes buildings and equipment; **no depreciation or tax**. |
 | Cash | Only money actually received or paid |
@@ -61,12 +63,17 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - An order changes no stock, cost or cash. Its items are fixed once it is marked as ordered.
 - A delivery charge on an invoice is shared over the goods by cost and becomes part of their cost.
 - One payment to a supplier settles the earliest due purchase first.
-- A deposit paid before delivery cannot be recorded yet.
+- A deposit belongs to one order. To use it for another, record it as returned and pay it there.
+- A deposit is cash paid out, but not a cost until goods arrive.
+- Managers see deposits for stock, not for chicks.
+- Workers see tasks for them or their houses; a vet sees only tasks for them. Only the owner can give a task to a named person.
+- Photos are reduced to 1600 pixels, which also removes location data. PDFs keep whatever is inside them.
+- Anyone who can add a photo can remove their own; the owner and managers can remove any they can see. The file is then gone for good.
 - Cracked, dirty and rejected eggs do not enter stock; only the rest can be sold as eggs.
 - Selling during a withdrawal period is never allowed, unless the owner changes it in farm settings.
 - The app opens in Kiswahili.
 
 ## Not verified
 - **Kiswahili** was written by me and has not been checked by a fluent speaker.
-- Live Supabase, real SMS, and real phones. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
+- Live Supabase (including its file storage), real SMS, and real phones and their cameras. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
 - Speed and memory on a low-cost Android phone, and use by a farmer (including the under-60-seconds daily log target).

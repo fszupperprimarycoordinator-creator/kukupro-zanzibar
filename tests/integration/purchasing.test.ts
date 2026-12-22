@@ -160,8 +160,8 @@ describe('orders and deliveries', () => {
     await c.receiveOrder(a, delivery(id, [got(l.id, 5, 300_000)], { date: day(-5) }))
     await c.paySupplier(a, { supplierId: from, amount: 100_000, ...pay })
     const report = async (to: string) => buildReport(await loadFarm(farmId), { id: 'purchases', from: day(-10), to }, translator('en')).sections
-    expect((await report(TODAY))[0]!.rows).toEqual([['Mill', 200_000, 0, null]])
-    expect((await report(day(-1)))[0]!.rows).toEqual([['Mill', 300_000, 0, null]])
+    expect((await report(TODAY))[0]!.rows).toEqual([['Mill', 200_000, 0, null, 0]])
+    expect((await report(day(-1)))[0]!.rows).toEqual([['Mill', 300_000, 0, null, 0]])
     expect((await report(TODAY))[2]!.rows[0]).toContain('Partly received')
     const file = await exportBackup(farmId)
     newDevice()
@@ -277,7 +277,7 @@ describe('upgrading from version 0.3', () => {
     await c.addExpense(actor, { expense_date: TODAY, category: 'other', description: '', supplier: 'Mill', amount_tzs: 50, batch_id: null, treatment: 'operating' }, false, 'cash')
     const name = `test-upgrade-${newId()}`
     const old = new Dexie(name)
-    old.version(3).stores(Object.fromEntries(source.tables.filter((t) => !['suppliers', 'purchase_orders'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(3).stores(Object.fromEntries(source.tables.filter((t) => !['suppliers', 'purchase_orders', 'tasks', 'task_events', 'documents', 'files'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut((await source.table(t.name).toArray()).map(({ supplier_id: _s, order_id: _o, order_line_id: _l, due_date: _d, ...r }) => r))
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 9 })
     old.close()

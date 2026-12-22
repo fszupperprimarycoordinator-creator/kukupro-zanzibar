@@ -16,6 +16,34 @@ export function saleBalance(sale: Sale, payments: readonly Payment[]): number {
   if (sale.status === 'void') return 0
   return sale.total_tzs - paidAmount(payments.filter((p) => p.sale_id === sale.id))
 }
+export interface DepositUse { byExpense: Map<string, number>; unused: Map<string, number> }
+/**
+ * Money paid on an order before delivery covers what that order later costs,
+ * the earliest due first. This is worked out from the records, never stored, so
+ * it also holds when phones record payments and deliveries offline.
+ */
+export function depositUse(expenses: readonly Expense[], payments: readonly Payment[], asOf = '9999-12-31'): DepositUse {
+  const left = new Map<string, number>(), direct = new Map<string, number>(), byExpense = new Map<string, number>()
+  for (const p of payments) {
+    if (p.payment_date > asOf) continue
+    const amount = p.reverses_id ? -p.amount_tzs : p.amount_tzs
+    if (p.order_id) left.set(p.order_id, (left.get(p.order_id) ?? 0) + (p.direction === 'out' ? amount : -amount))
+    else if (p.expense_id) direct.set(p.expense_id, (direct.get(p.expense_id) ?? 0) + amount)
+  }
+  if (left.size > 0) {
+    const reversed = new Set(expenses.map((e) => e.reverses_id))
+    const when = (e: Expense) => e.due_date ?? e.expense_date
+    const covered = expenses.filter((e) => e.order_id && left.has(e.order_id) && !e.reverses_id && !reversed.has(e.id) && e.expense_date <= asOf)
+      .sort((a, b) => when(a).localeCompare(when(b)) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+    for (const e of covered) {
+      const part = Math.max(0, Math.min(left.get(e.order_id!)!, e.amount_tzs - (direct.get(e.id) ?? 0)))
+      if (part === 0) continue
+      byExpense.set(e.id, part)
+      left.set(e.order_id!, left.get(e.order_id!)! - part)
+    }
+  }
+  return { byExpense, unused: new Map([...left].filter(([, amount]) => amount > 0)) }
+}
 export function signedExpense(e: Expense): number {
   return e.reverses_id ? -e.amount_tzs : e.amount_tzs
 }
@@ -95,7 +123,7 @@ export function profitAndLoss(d: FinanceData, from: string, to: string, batchId?
   }
 }
 
-export interface CashFlow { received: number; paidOperating: number; paidCapital: number; net: number; receivables: number; payables: number }
+export interface CashFlow { received: number; paidOperating: number; paidCapital: number; net: number; receivables: number; payables: number; advances: number }
 /** Money that actually moved, by payment date. Balances owed are as at `to`. */
 export function cashFlow(d: Pick<FinanceData, 'sales' | 'expenses' | 'payments'>, from: string, to: string): CashFlow {
   const expenses = new Map(d.expenses.map((e) => [e.id, e]))
@@ -103,13 +131,17 @@ export function cashFlow(d: Pick<FinanceData, 'sales' | 'expenses' | 'payments'>
   for (const p of d.payments) {
     if (p.payment_date < from || p.payment_date > to) continue
     const amount = p.reverses_id ? -p.amount_tzs : p.amount_tzs
-    if (p.direction === 'in') received += amount
+    // Money a supplier returns is a smaller purchase, not income.
+    if (p.order_id) paidOperating += p.direction === 'out' ? amount : -amount
+    else if (p.direction === 'in') received += amount
     else if (expenses.get(p.expense_id!)?.treatment === 'capital') paidCapital += amount
     else paidOperating += amount
   }
   const upTo = d.payments.filter((p) => p.payment_date <= to)
   const receivables = d.sales.filter((s) => s.sale_date <= to).reduce((a, s) => a + saleBalance(s, upTo), 0)
   const billed = d.expenses.filter((e) => e.treatment !== 'opening_stock' && e.expense_date <= to).reduce((a, e) => a + signedExpense(e), 0)
-  const payables = billed - paidAmount(upTo.filter((p) => p.direction === 'out'))
-  return { received, paidOperating, paidCapital, net: received - paidOperating - paidCapital, receivables, payables }
+  const deposits = depositUse(d.expenses, d.payments, to)
+  const total = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0)
+  const payables = billed - paidAmount(upTo.filter((p) => p.expense_id)) - total(deposits.byExpense)
+  return { received, paidOperating, paidCapital, net: received - paidOperating - paidCapital, receivables, payables, advances: total(deposits.unused) }
 }

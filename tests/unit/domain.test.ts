@@ -16,7 +16,7 @@ const stock = (kind: StockMovement['kind'], kg: number, event_date: string, x: P
 const expense = (id: string, amount_tzs: number, treatment: Expense['treatment'], x: Partial<Expense> = {}): Expense => ({
   ...meta, id, expense_date: '2026-01-05', category: 'other', description: '', supplier: '', amount_tzs, batch_id: null, treatment, supplier_id: null, order_id: null, due_date: null, reverses_id: null, ...x,
 })
-const pay = (x: Partial<Payment>): Payment => ({ ...meta, id: crypto.randomUUID(), direction: 'in', sale_id: null, expense_id: null, amount_tzs: 0, payment_date: '2026-01-10', method: 'cash', reference: '', reverses_id: null, ...x })
+const pay = (x: Partial<Payment>): Payment => ({ ...meta, id: crypto.randomUUID(), direction: 'in', sale_id: null, expense_id: null, order_id: null, amount_tzs: 0, payment_date: '2026-01-10', method: 'cash', reference: '', reverses_id: null, ...x })
 
 describe('units and dates', () => {
   it('parses typed numbers strictly', () => {
@@ -123,7 +123,7 @@ describe('finance', () => {
     expect(profitAndLoss({ ...data, expenses: [] }, '2026-01-01', '2026-01-31').uncostedItems).toEqual(['Feed'])
   })
   it('cash flow counts only money that moved', () => {
-    expect(cashFlow(data, '2026-01-01', '2026-01-31')).toEqual({ received: 40_000, paidOperating: 50_000, paidCapital: 2_000_000, net: -2_010_000, receivables: 60_000, payables: 30_000 })
+    expect(cashFlow(data, '2026-01-01', '2026-01-31')).toEqual({ received: 40_000, paidOperating: 50_000, paidCapital: 2_000_000, net: -2_010_000, receivables: 60_000, payables: 30_000, advances: 0 })
   })
 })
 
