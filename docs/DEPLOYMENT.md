@@ -1,6 +1,6 @@
 # Deployment, backup and restore
 
-> **Not yet run on a live Supabase project, and no SMS has been sent.** What has been checked: the automated tests use embedded Postgres and a local stand-in; and all eight migrations ran once on Supabase's own Postgres 17 image under the ordinary `postgres` account, with stand-in storage tables for `0007` and `0008`. Supabase's login, API and file services have not been tried. The trial below is how to find out.
+> **Not yet run on a live Supabase project, and no SMS has been sent.** What has been checked: the automated tests use embedded Postgres and a local stand-in; and migrations `0001` to `0008` ran once on Supabase's own Postgres 17 image under the ordinary `postgres` account, with stand-in storage tables for `0007` and `0008`. Supabase's login, API and file services have not been tried. The trial below is how to find out.
 
 ## Device only
 Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is required for offline use). No server is needed. Each phone then keeps its own separate farm.
@@ -10,7 +10,7 @@ Use a **separate trial project**. The check leaves a small farm behind, and test
 
 1. **Create the project** at supabase.com. Choose the region with care: farm data and phone numbers are stored there. Keep the database password out of this folder.
 2. **Create the tables**, either way:
-   - SQL Editor: paste and run each file in `supabase/migrations`, from `0001` to `0008`, in order.
+   - SQL Editor: paste and run each file in `supabase/migrations`, from `0001` to `0009`, in order.
    - Or from this folder (it asks for the project's ID and database password):
      ```bash
      npx supabase link
@@ -30,6 +30,7 @@ Use a **separate trial project**. The check leaves a small farm behind, and test
    - create a farm; see it on a second phone
    - record a death in flight mode, reconnect, and see it counted once
    - photograph something for a flock and open it on the second phone
+   - open the 3D farm on your cheapest phone: turn it, scroll the page past it, look inside a house, then again in flight mode
    - sign in as a worker; other houses and money must not be visible
 
 ## Real use with sync
@@ -42,7 +43,7 @@ Use a **separate trial project**. The check leaves a small farm behind, and test
 4. Sign in on real phones on each network your team uses, and practise a restore, before relying on it.
 5. Never put the secret or service-role key in this app or in any `VITE_` variable. `VITE_` values are public.
 
-**Updates:** run new migrations **first**, then publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it. Phones still on 0.1 keep syncing after `0004`, but do not receive health records and **do not block sales**, so update every phone. Phones on 0.4 or older do not receive tasks, documents or supplier deposits, so their "owed" figure is too high until they update. Phones on 0.5 do not receive egg weights.
+**Updates:** run new migrations **first**, then publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it. Phones still on 0.1 keep syncing after `0004`, but do not receive health records and **do not block sales**, so update every phone. Phones on 0.4 or older do not receive tasks, documents or supplier deposits, so their "owed" figure is too high until they update. Phones on 0.5 do not receive egg weights, and phones on 0.6 do not receive the site arrangement.
 
 ## Backup and restore
 **One farm:** Settings > *Save backup file*, then *Restore a backup file* on another device. The file holds private prices and buyer details in plain text, and the photos on that phone if you include them. Photos never opened on that phone are not in it.

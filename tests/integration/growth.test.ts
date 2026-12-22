@@ -158,7 +158,7 @@ describe('upgrading from version 0.2', () => {
     const source = newDevice()
     const { farmId, batchId, actor } = await farmWithBirds(newId())
     const old = new Dexie(name)
-    old.version(2).stores(Object.fromEntries(source.tables.filter((t) => !['weight_samples', 'breed_profiles', 'egg_weight_samples'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(2).stores(Object.fromEntries(source.tables.filter((t) => !['weight_samples', 'breed_profiles', 'egg_weight_samples', 'site_layouts'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut((await source.table(t.name).toArray()).map(({ growth_profile_id: _g, ...r }) => r))
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 99 })
     old.close()

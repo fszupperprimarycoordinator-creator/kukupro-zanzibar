@@ -3,6 +3,7 @@ import * as c from './commands'
 import { labelsFor } from './labels'
 import { addDays, today } from '../domain/dates'
 import { toMilli } from '../domain/units'
+import { starterLayout } from '../domain/layout'
 import { GROUPS } from '../domain/schemas'
 import type { Translate } from '../i18n'
 
@@ -86,6 +87,8 @@ async function build(userId: string, t: Translate): Promise<string> {
   await weigh(7, 600)
   await weigh(0, 1020)
   for (const [ago, grams] of [[13, 1_740], [6, 1_776]] as const) await c.recordEggWeight(actor, { id: newId(), batchId: batch('layers').id, date: addDays(now, -ago), eggs: 30, totalG: grams, scale: '', notes: '' })
+
+  await c.saveLayout(actor, starterLayout(await db.houses.where('farm_id').equals(farmId).toArray(), 6000, newId))
 
   // Health: every product, day count and vet here is invented, to show how the sales block works.
   const course = (g: string, product: string, category: 'medicine' | 'vaccine', first: number, last: number, w: c.Withdrawal) => c.recordTreatment(actor, {

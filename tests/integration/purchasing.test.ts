@@ -277,7 +277,7 @@ describe('upgrading from version 0.3', () => {
     await c.addExpense(actor, { expense_date: TODAY, category: 'other', description: '', supplier: 'Mill', amount_tzs: 50, batch_id: null, treatment: 'operating' }, false, 'cash')
     const name = `test-upgrade-${newId()}`
     const old = new Dexie(name)
-    old.version(3).stores(Object.fromEntries(source.tables.filter((t) => !['suppliers', 'purchase_orders', 'tasks', 'task_events', 'documents', 'files', 'egg_weight_samples'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(3).stores(Object.fromEntries(source.tables.filter((t) => !['suppliers', 'purchase_orders', 'tasks', 'task_events', 'documents', 'files', 'egg_weight_samples', 'site_layouts'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut((await source.table(t.name).toArray()).map(({ supplier_id: _s, order_id: _o, order_line_id: _l, due_date: _d, ...r }) => r))
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 9 })
     old.close()

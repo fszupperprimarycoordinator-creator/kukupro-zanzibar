@@ -112,7 +112,7 @@ await check('a stranger sees nothing', async () => {
   await syncOnce(remote)
   expect(!(await db.farms.get(farmId)), 'the stranger received the farm')
   // Asking for someone else's farm gives an empty answer, or none.
-  const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: 0, p_schema: 6 }).catch((e: unknown) => { if (e instanceof RemoteError && e.status < 500) return null; throw e })
+  const page = await remote.rpc<PullPage>('pull_changes', { p_farm_id: farmId, p_since: 0, p_schema: 7 }).catch((e: unknown) => { if (e instanceof RemoteError && e.status < 500) return null; throw e })
   expect(!page?.changes.length, `the stranger could read ${page?.changes.length} records. Do not use this server.`)
   await refused(() => remote.download(`${farmId}/${photo}`), 'Opening a photo as a stranger')
   await refused(() => remote.upload(`${farmId}/${newId()}`, new ArrayBuffer(8), 'image/jpeg'), 'Uploading as a stranger')

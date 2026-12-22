@@ -80,3 +80,11 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - **Kiswahili** was written by me and has not been checked by a fluent speaker.
 - Live Supabase (including its file storage), real SMS, and real phones and their cameras. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
 - Speed and memory on a low-cost Android phone, and use by a farmer (including the under-60-seconds daily log target).
+
+## Farm map and 3D view
+- Until someone saves an arrangement, the site shown is an example and says so. Buildings are drawn, not surveyed.
+- House roofs show the group; the edge round a house shows today's worst warning. Reminders such as a missing daily log do not change the colour.
+- "No data recorded" means nothing was entered that day. It is never shown as zero.
+- Looking back uses only records dated up to that day. Flocks appear in their present house, because earlier house changes are not kept; warnings are shown for today only.
+- Inside a house at most 120 birds are drawn, and the screen says how many each stands for. Feeders, drinkers and nests are decoration. Birds per m² needs the recorded floor area.
+- Plain Three.js is used instead of React Three Fiber and Drei, for a smaller download.

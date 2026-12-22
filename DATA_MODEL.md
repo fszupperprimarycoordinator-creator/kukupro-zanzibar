@@ -28,6 +28,7 @@ Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts
 | `breed_profiles` | editable | Target weight range by age, source, status | Needs a source; "checked" needs a date |
 | `weight_samples` | ledger | Birds weighed, total grams, each weight if taken one by one | 10 g to 15 kg per bird; the weights must add up to the total |
 | `egg_weight_samples` | ledger | Eggs weighed together, total grams | 20 g to 120 g per egg |
+| `site_layouts` | editable | Plot size, and the place, size and turn of each thing on the site (JSON, in cm) | One per farm; each house on it must belong to the farm |
 | `suppliers` | editable | Contact, what they supply, terms, where the details came from | Duplicate names refused by the app |
 | `purchase_orders` | editable | Supplier, dates, status, lines (JSON: item or flock, quantity, unit, price) | Lines are fixed once ordered; closed and cancelled are final. Chick orders are for the owner only |
 | `daily_flock_logs` | append-only | Date, water, notes | |
@@ -52,7 +53,7 @@ On the phone only: `files` (photos and PDFs), `ops` (queue of unsent operations)
 | Entity in the brief | Now |
 |---|---|
 | users | Login service (`auth.users`) |
-| farm_sites | Fields on `farms`; a table comes with several sites or the 3D layout |
+| farm_sites | Fields on `farms`; a table comes with several sites. The arrangement is in `site_layouts` |
 | feed_types, feed_batches, feed_inventory_movements, feed_consumption | `inventory_items` (feed) and `inventory_movements` (lot, and flock when issued) |
 | egg_inventory_movements | `inventory_movements` on the Eggs item |
 | water_logs | Fields on `daily_flock_logs` |

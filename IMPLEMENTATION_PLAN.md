@@ -27,7 +27,10 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Forecast against actual cash
 
 ## Phase 3: 3D farm
-- [ ] Layout editor, scene linked to real houses, 2D fallback, performance tests
+- [x] Layout editor; scene, map and list linked to the real houses; look inside; warnings; walk; look back
+- [x] 2D map when 3D is not possible; 3D saved for offline use
+- [~] Performance: measured on a computer without a graphics card only (docs/PERFORMANCE_3D.md), **not on a real Android phone**
+- [ ] Weather in the scene: waits for a weather source (Phase 4)
 
 ## Phase 4: Zanzibar intelligence
 - [ ] Market observations, weather, voice, advisor
@@ -56,7 +59,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 | 16 | Sale updates receipt, balance and stock | Pass | commands, e2e/farm |
 | 17 | No double counting in P&L and cash | Pass | domain |
 | 18 | Access limited by farm and role | Pass | roles, e2e/sync |
-| 19 | 3D selection and fallback | **Not built** | Phase 3 |
+| 19 | 3D selection and fallback | Pass | layout, e2e/farm3d |
 | 20 | Exports hold period, currency, totals, notes | Pass | reports, e2e/farm |
 
 Also tested: layout and automated accessibility rules on every screen in both languages at 360 px, keyboard use, damaged backup files, date boundaries, records from another farm, upgrading a phone from 0.1 and 0.2, restoring a 0.1 backup. Not tested: real phones, low memory, screen readers.

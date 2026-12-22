@@ -282,6 +282,15 @@ export const auditEvent = z.object({
   reason: text(500), before: z.unknown(), after: z.unknown(),
 })
 
+export const SITE_KINDS = ['house', 'gate', 'feed_store', 'egg_point', 'water_tank', 'utility', 'isolation', 'footbath', 'waste', 'path', 'tree'] as const
+export type SiteObjectKind = (typeof SITE_KINDS)[number]
+const place = z.number().int().min(-50_000).max(50_000), side = z.number().int().min(30).max(20_000), plot = z.number().int().min(500).max(100_000)
+const siteObject = z.object({ id: uuid, kind: z.enum(SITE_KINDS), house_id: uuid.nullable(), name: text(60), x_cm: place, y_cm: place, width_cm: side, depth_cm: side, turn_deg: z.number().int().min(0).max(359) })
+export type SiteObject = z.infer<typeof siteObject>
+/** Where things stand on the site, in centimetres from the middle of the plot. One per farm. */
+export const siteLayout = z.object({ ...base, width_cm: plot, depth_cm: plot, objects: z.array(siteObject).max(80) })
+  .refine((l) => l.objects.every((o) => (o.kind === 'house') === (o.house_id !== null)), { message: 'layout_house', path: ['objects'] })
+  .refine((l) => { const h = l.objects.flatMap((o) => o.house_id ?? []); return new Set(h).size === h.length && new Set(l.objects.map((o) => o.id)).size === l.objects.length }, { message: 'layout_twice', path: ['objects'] })
 export const SCHEMAS = {
   farms: farm, farm_memberships: membership, houses: house, flock_batches: batch,
   daily_flock_logs: dailyLog, bird_movements: birdMovement, egg_production_logs: eggLog,
@@ -289,7 +298,7 @@ export const SCHEMAS = {
   buyers: buyer, sales: sale, sale_items: saleItem, expenses: expense, payments: payment,
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
-  weight_samples: weightSample, breed_profiles: growthProfile, egg_weight_samples: eggWeight,
+  weight_samples: weightSample, breed_profiles: growthProfile, egg_weight_samples: eggWeight, site_layouts: siteLayout,
   suppliers: supplier, purchase_orders: purchaseOrder,
   tasks: task, task_events: taskEvent, documents: document,
 } as const
@@ -300,7 +309,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
-  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders', 'tasks', 'documents',
+  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders', 'tasks', 'documents', 'site_layouts',
 ])
 
 export type Farm = Row<'farms'>
@@ -322,6 +331,7 @@ export type BudgetLine = Row<'budget_line_items'>
 export type Treatment = Row<'treatment_records'>
 export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
+export type SiteLayout = Row<'site_layouts'>
 export type EggWeight = Row<'egg_weight_samples'>
 export type WeightSample = Row<'weight_samples'>
 export type GrowthProfile = Row<'breed_profiles'>

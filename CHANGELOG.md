@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 - 2026-12-22
+Phase 3, the farm map and 3D view.
+
+### Added
+- Farm map and 3D view of the real houses, flocks and warnings, with the same facts as a list
+- Look inside a house, step through warnings, a walk round the houses that can be paused, and a look back at past days from the records
+- Site arrangement: move, turn, resize, name, add and remove; by finger, mouse or keyboard
+- The map takes over when a phone cannot show 3D; 3D also works offline
+- Server migration `0009`; phones and backups from earlier versions are upgraded automatically
+
 ## 0.6.0 - 2026-12-22
 Phase 2 complete; live trial prepared.
 

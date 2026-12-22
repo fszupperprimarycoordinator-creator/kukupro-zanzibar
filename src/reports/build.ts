@@ -11,14 +11,14 @@ import { compareBudget, KINDS } from '../domain/forecast'
 import { taskState } from '../domain/tasks'
 import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type EggWeight, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type SiteLayout, type StockMovement, type Sale, type SaleItem, type EggWeight, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
   treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
   suppliers: Supplier[]; orders: PurchaseOrder[]
-  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]; eggWeights: EggWeight[]
+  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]; eggWeights: EggWeight[]; layouts: SiteLayout[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null

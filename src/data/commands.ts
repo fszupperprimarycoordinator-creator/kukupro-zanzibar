@@ -9,6 +9,7 @@ import { stockOnHand } from '../domain/inventory'
 import { BIRD_PRODUCTS, heldByFlock, heldEggs, isEggItem, restrictionOn, type HealthRecords, type Restriction } from '../domain/health'
 import { bills, orderProgress, orderState, sameName, splitPayment, supplierOf, shareCharge } from '../domain/purchasing'
 import { EGG_GRAMS } from '../domain/eggs'
+import { currentLayout, tidy, type Plan } from '../domain/layout'
 import { taskState } from '../domain/tasks'
 import { formatQty, toMilli } from '../domain/units'
 import { GROUPS, MAX_FILE_BYTES, type Batch, type BirdMovement, type EggLog, type Expense, type FarmDocument, type Group, type InventoryItem, type Payment, type PurchaseOrder, type Sale, type StockMovement, type Treatment } from '../domain/schemas'
@@ -108,6 +109,15 @@ export const saveHouse = (a: Actor, id: string | null, f: Fields<'houses'>) => p
   if (!f.active && (await db.flock_batches.where('farm_id').equals(a.farmId).toArray()).some((b) => b.house_id === id && b.status === 'active')) throw new AppError('house_in_use')
   w.update('houses', before, f)
   return id
+})
+
+export const saveLayout = (a: Actor, plan: Plan) => perform(a, 'save_layout', async (w) => {
+  const before = currentLayout(await db.site_layouts.where('farm_id').equals(a.farmId).toArray())
+  const houses = new Set((await db.houses.where('farm_id').equals(a.farmId).toArray()).map((h) => h.id))
+  // A house taken out of use keeps its place, in case it returns.
+  if (plan.objects.some((o) => o.house_id && !houses.has(o.house_id))) throw new AppError('not_found')
+  if (before) w.update('site_layouts', before, tidy(plan))
+  else w.insert('site_layouts', tidy(plan))
 })
 
 // ---------------------------------------------------------------- flocks

@@ -12,7 +12,7 @@ const clean = (r: AnyRow): AnyRow => {
 }
 const PUSH_SIZE = 25
 /** Tells the server which tables this app can store. Raise it together with the database version. */
-const SCHEMA = 6
+const SCHEMA = 7
 
 // ---------------------------------------------------------------- queue rules
 
