@@ -6,7 +6,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Repository inspected (empty), architecture and schema written
 - [x] Design tokens, navigation, both languages
 - [x] Migrations, local database, tests
-- [~] Login and roles: tested on the local server, **not on live Supabase or with real SMS**
+- [~] Login and roles: tested on the local server and by the live trial check, **not with real SMS**
 
 ## Phase 1: run the farm in 2D
 - [x] Setup, houses, flocks, daily log, bird-count integrity
@@ -23,7 +23,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Egg weight samples, and feed per kilogram of eggs
 - [x] Suppliers, purchase orders, deliveries and supplier balances
 - [x] Deposits paid to a supplier before delivery, and money returned
-- [~] Tasks, documents and photos: tested on the local server, **not with live Supabase Storage or a real phone camera**
+- [~] Tasks, documents and photos: tested on the local server and by the live trial check, **not with a real phone camera**
 - [x] Forecast against actual cash
 
 ## Phase 3: 3D farm

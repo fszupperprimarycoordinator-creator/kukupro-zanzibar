@@ -78,7 +78,7 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 
 ## Not verified
 - **Kiswahili** was written by me and has not been checked by a fluent speaker.
-- Live Supabase (including its file storage), real SMS, and real phones and their cameras. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
+- Live Supabase beyond the 14 checks of `npm run check:server`, real SMS, and real phones and their cameras. Browser tests used Chromium at phone size; Safari and Firefox were not tested.
 - Speed and memory on a low-cost Android phone, and use by a farmer (including the under-60-seconds daily log target).
 
 ## Farm map and 3D view

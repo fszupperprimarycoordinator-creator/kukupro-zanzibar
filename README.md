@@ -2,7 +2,7 @@
 
 Poultry farm management for a phone with unreliable internet, in Kiswahili and English. Money is in TZS. Built around four groups: Chotara, Kienyeji, Broiler and Layers.
 
-**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** Not yet tried on a live Supabase project or with real SMS. Not yet built: the AI advisor. The app lists it as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** The server check passes on a live Supabase trial project. Not yet tried with real SMS or on real phones. Not yet built: the AI advisor. The app lists it as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## What works
 - Farm setup that can be left and resumed; houses and flocks; bird arrivals

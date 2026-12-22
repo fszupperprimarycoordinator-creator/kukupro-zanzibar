@@ -1,6 +1,6 @@
 # Deployment, backup and restore
 
-> **Not yet run on a live Supabase project, and no SMS has been sent.** What has been checked: the automated tests use embedded Postgres and a local stand-in; and `supabase/setup-all.sql`, which holds migrations `0001` to `0010`, ran on Supabase's own Postgres 17 image under the ordinary `postgres` account, with stand-in storage tables. The GitHub button has not been run, because it needs a trial project. Supabase's login, API and file services have not been tried. The trial below is how to find out.
+> **Tried on a live Supabase trial project on 2026-12-22:** `supabase/setup-all.sql` ran in one go, all 14 checks of `npm run check:server` passed, and the GitHub button published the app. **Not yet tried:** real SMS, real phones and cameras, and more than a few users.
 
 ## Device only
 Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is required for offline use). No server is needed. Each phone then keeps its own separate farm.
