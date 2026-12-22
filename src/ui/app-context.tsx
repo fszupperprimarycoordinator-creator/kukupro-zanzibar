@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Actor } from '../data/db'
 import type { FarmData } from '../reports/build'
@@ -61,6 +61,16 @@ export function useAction(t: Translate) {
     try { await work(); return true } catch (e) { setError(errorText(e, t)); return false } finally { setBusy(false) }
   }, [t])
   return { busy, error, run, setError }
+}
+/** True once `active` has lasted long enough that the person should be told. */
+export function useSlow(active: boolean): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    const id = setTimeout(() => setSlow(true), 8_000)
+    return () => { clearTimeout(id); setSlow(false) }
+  }, [active])
+  return slow
 }
 export function useForm<T extends object>(initial: T | (() => T)) {
   const [f, setAll] = useState<T>(initial)

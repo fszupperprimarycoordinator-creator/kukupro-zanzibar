@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 ### Fixed
+- Found on a real phone: with KukuPro open in two windows, say a browser tab and the installed app, one paused in the background could hold up the other for a minute at every save. A hidden window now lets go of the database and catches up when shown
+- The first screen was silent after signing in. It now says that farms are being fetched, that this failed, or that no farm is linked to the number, and gives advice when it takes unusually long
 - The trial check looked for a removed photo too soon. Supabase's file cache is cleared a moment after a delete, so the check now waits up to 90 seconds, and still fails if the photo stays
 
 ## 0.9.0 - 2026-12-22

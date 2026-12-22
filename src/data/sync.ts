@@ -302,15 +302,24 @@ export function requestSync(delay = 0): void {
   clearTimeout(timer)
   timer = setTimeout(() => void run(), delay)
 }
+/** Waits a little for another window that is syncing, but not for ever: that window may be paused. Server-side operation ids make an overlap harmless. */
+async function oneWindowAtATime(work: () => Promise<void>): Promise<void> {
+  if (!navigator.locks) return work()
+  let started = false
+  try {
+    await navigator.locks.request('kukupro-sync', { signal: AbortSignal.timeout(10_000) }, () => { started = true; return work() })
+  } catch (e) {
+    if (started) throw e
+    await work()
+  }
+}
 async function run(): Promise<void> {
   if (!configured) return
   if (state.running) { again = true; return }
   if (!(await kvGet<Session>('session')) || !navigator.onLine) return
   setState({ running: true })
   try {
-    // One tab at a time; server-side operation ids make an overlap harmless anyway.
-    if (navigator.locks) await navigator.locks.request('kukupro-sync', () => syncOnce(configured!))
-    else await syncOnce(configured)
+    await oneWindowAtATime(() => syncOnce(configured!))
     failures = 0
     setState({ running: false, failed: null, lastSuccess: Date.now() })
     if (again) { again = false; requestSync(200) }
@@ -318,7 +327,8 @@ async function run(): Promise<void> {
     failures++
     const signedOut = e instanceof RemoteError && e.status === 401
     setState({ running: false, failed: signedOut ? 'session_expired' : 'unreachable' })
-    if (!signedOut) requestSync(Math.min(300_000, 5_000 * 2 ** (failures - 1)) * (0.75 + Math.random() / 2))
+    // A hidden window tries again when it is shown.
+    if (!signedOut && !document.hidden) requestSync(Math.min(300_000, 5_000 * 2 ** (failures - 1)) * (0.75 + Math.random() / 2))
   }
 }
 /** Sync runs while the app is open: on start, when back online, on return to the app, and every minute. */
@@ -331,7 +341,7 @@ export function startSync(): void {
   window.addEventListener('online', () => { setState({ online: true }); failures = 0; requestSync() })
   window.addEventListener('offline', () => setState({ online: false }))
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestSync() })
-  setInterval(() => { if (failures === 0) requestSync() }, 60_000)
+  setInterval(() => { if (failures === 0 && !document.hidden) requestSync() }, 60_000)
   db.ops.hook('creating', () => { requestSync(800) })
   requestSync()
 }

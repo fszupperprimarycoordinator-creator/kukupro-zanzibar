@@ -142,6 +142,23 @@ export async function perform<R>(actor: Actor, label: string, build: (w: Work) =
   })
 }
 
+/**
+ * A window in the background may be paused by the phone at any moment. Paused in the middle of a read, it
+ * makes every other window of the app wait for it, up to a minute at each save. So it lets go of the
+ * database when it is hidden, and stops following what other windows save, until it is shown again.
+ * Dexie does exactly this for pages kept by the Back button; these are the events it listens to.
+ * Work still under way finishes first, and a later save opens the database again by itself.
+ */
+export function restWhileHidden(): void {
+  let resting = false
+  const update = () => {
+    if (resting === document.hidden) return
+    resting = document.hidden
+    window.dispatchEvent(new PageTransitionEvent(resting ? 'pagehide' : 'pageshow', { persisted: true }))
+  }
+  document.addEventListener('visibilitychange', update)
+}
+
 export async function kvGet<T>(key: string): Promise<T | undefined> {
   return (await db.kv.get(key))?.value as T | undefined
 }
