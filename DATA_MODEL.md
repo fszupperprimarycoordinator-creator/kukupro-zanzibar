@@ -27,6 +27,7 @@ Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts
 | `vaccination_events` | editable | Health calendar: due date, programme, responsible person | Products need a programme or instruction |
 | `breed_profiles` | editable | Target weight range by age, source, status | Needs a source; "checked" needs a date |
 | `weight_samples` | ledger | Birds weighed, total grams, each weight if taken one by one | 10 g to 15 kg per bird; the weights must add up to the total |
+| `egg_weight_samples` | ledger | Eggs weighed together, total grams | 20 g to 120 g per egg |
 | `suppliers` | editable | Contact, what they supply, terms, where the details came from | Duplicate names refused by the app |
 | `purchase_orders` | editable | Supplier, dates, status, lines (JSON: item or flock, quantity, unit, price) | Lines are fixed once ordered; closed and cancelled are final. Chick orders are for the owner only |
 | `daily_flock_logs` | append-only | Date, water, notes | |
@@ -57,7 +58,7 @@ On the phone only: `files` (photos and PDFs), `ops` (queue of unsent operations)
 | water_logs | Fields on `daily_flock_logs` |
 | suppliers | `suppliers`. Expenses also keep the name as it was |
 | alerts | Calculated on screen, not stored |
-| cash_flow_forecasts | Calculated from the budget version |
+| cash_flow_forecasts | Calculated from the budget version, and compared with `payments` |
 | app_settings | `farms` fields and phone `kv` |
 | veterinary_visits | `health_events` of kind `professional`; a planned visit is a calendar check |
 | purchase_orders | `purchase_orders`; received quantities and balances are calculated from the ledgers |

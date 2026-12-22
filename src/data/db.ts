@@ -69,6 +69,7 @@ export function openDb(name = 'kukupro'): KukuDb {
     await tx.table('payments').toCollection().modify((p) => { p.order_id ??= null })
     await tx.table('kv').where('key').startsWith('cursor:').delete()
   })
+  db.version(6).stores({ egg_weight_samples: 'id, farm_id, batch_id' }).upgrade((tx) => tx.table('kv').where('key').startsWith('cursor:').delete())
   return db
 }
 export let db = openDb()

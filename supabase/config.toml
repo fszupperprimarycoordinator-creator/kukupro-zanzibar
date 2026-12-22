@@ -1,0 +1,41 @@
+# For trying the real Supabase software on your own computer (needs Docker):
+#   npx supabase start
+# It does not configure a hosted project; see docs/DEPLOYMENT.md for that.
+project_id = "kukupro-zanzibar"
+
+[api]
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[storage]
+file_size_limit = "5MiB"
+
+[auth]
+site_url = "http://localhost:4173"
+
+[auth.email]
+enable_signup = false
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+
+# Login needs a provider even though test numbers never send an SMS. These are placeholders.
+[auth.sms.twilio]
+enabled = true
+account_sid = "placeholder"
+message_service_sid = "placeholder"
+auth_token = "placeholder"
+
+# Made-up numbers with a fixed code, for local tests only.
+[auth.sms.test_otp]
+255700000001 = "123456"
+255700000002 = "123456"

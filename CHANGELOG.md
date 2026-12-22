@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 - 2026-12-22
+Phase 2 complete; live trial prepared.
+
+### Added
+- Egg weights, and feed per kilogram of eggs once the records allow it
+- Budget beside the money that really moved: start-up, finished months, month by month, and where the year would end if the rest goes to plan; also as a report
+- `npm run check:server`: checks a trial Supabase project with the public key and two test numbers
+- Step-by-step live trial in `docs/DEPLOYMENT.md`, needing no SMS account
+- Server migration `0008`; phones and backups from earlier versions are upgraded automatically
+
 ## 0.5.0 - 2026-12-22
 Phase 2, deposits, tasks and documents.
 

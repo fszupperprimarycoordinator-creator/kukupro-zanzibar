@@ -85,6 +85,7 @@ async function build(userId: string, t: Translate): Promise<string> {
   await weigh(14, 280)
   await weigh(7, 600)
   await weigh(0, 1020)
+  for (const [ago, grams] of [[13, 1_740], [6, 1_776]] as const) await c.recordEggWeight(actor, { id: newId(), batchId: batch('layers').id, date: addDays(now, -ago), eggs: 30, totalG: grams, scale: '', notes: '' })
 
   // Health: every product, day count and vet here is invented, to show how the sales block works.
   const course = (g: string, product: string, category: 'medicine' | 'vaccine', first: number, last: number, w: c.Withdrawal) => c.recordTreatment(actor, {

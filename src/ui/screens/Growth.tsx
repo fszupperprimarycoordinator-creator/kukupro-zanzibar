@@ -4,11 +4,12 @@ import { Badge, Button, Card, Check, Choice, CorrectSheet, DataTable, Empty, For
 import { GrowthLine } from '../charts'
 import * as c from '../../data/commands'
 import { newId } from '../../data/db'
-import { daysBetween } from '../../domain/dates'
+import { eggFeedConversion, eggWeighings, MIN_EGGS } from '../../domain/eggs'
+import { addDays, daysBetween } from '../../domain/dates'
 import { againstTarget, dailyGain, feedConversion, targetAt, weighings, type Against, type Fcr, type Weighing } from '../../domain/growth'
 import { formatInt, parseNumber, toMilli } from '../../domain/units'
 import { fcrReason } from '../../reports/build'
-import { GROUPS, PROFILE_STATUS, type Batch, type GrowthProfile, type WeightSample } from '../../domain/schemas'
+import { GROUPS, PROFILE_STATUS, type Batch, type EggWeight, type GrowthProfile, type WeightSample } from '../../domain/schemas'
 
 const kg = (g: number) => (g / 1000).toFixed(g < 1000 ? 3 : 2)
 const kgText = (g: number) => `${kg(g)} kg`
@@ -87,11 +88,48 @@ function FlockGrowth({ id }: { id: string }) {
       const s = (x: string) => <span className={gone ? 'struck' : ''}>{x}</span>
       return [s(date(w.sample_date)), s(formatInt(w.birds)), s(kg(w.total_g / w.birds)), [t(`gr.method.${w.method}`), w.scale, w.observer, w.notes].filter(Boolean).join(' · '), gone ? <Badge>{t('mv.corrected')}</Badge> : can('flock.manage') ? <Button kind="quiet" label={`${t('act.correct')}: ${date(w.sample_date)}`} onClick={() => setOpen(w)}>{t('act.correct')}</Button> : '']
     })} /></Card>}
+    {(data.eggs.some((e) => e.batch_id === id) || data.eggWeights.some((e) => e.batch_id === id)) && <EggWeights batch={b} />}
     <div><LinkButton to={`/flock/${id}`}>{t('hl.flock_page')}</LinkButton></div>
     {open === 'weigh' && <WeighForm batch={b} previous={last} onClose={close} />}
     {open === 'hatch' && <HatchForm batch={b} onClose={close} />}
     {open && typeof open === 'object' && <CorrectSheet title={t('act.correct')} note={t('mv.correct_note')} busy={busy} error={error} onClose={close} onSave={(r) => run(() => c.reverseWeighing(actor, open.id, r)).then((ok) => { if (ok) close() })} />}
   </Page>
+}
+
+function EggWeights({ batch }: { batch: Batch }) {
+  const { t, data, actor, today } = useApp()
+  const can = useCan()
+  const date = useDate()
+  const { busy, error, run, setError } = useAction(t)
+  const [open, setOpen] = useState<'weigh' | EggWeight | null>(null)
+  const close = () => { setOpen(null); setError(null) }
+  const last = eggWeighings(batch.id, data.eggWeights).at(-1)
+  const r = eggFeedConversion(batch.id, data, addDays(today, -30), today)
+  const rows = data.eggWeights.filter((w) => w.batch_id === batch.id && !w.reverses_id).sort((x, y) => y.sample_date.localeCompare(x.sample_date) || y.created_at.localeCompare(x.created_at))
+  return <Card title={t('ew.title')} actions={batch.status === 'active' && can('weigh.write') && <Button kind="quiet" onClick={() => setOpen('weigh')}>+ {t('ew.record')}</Button>}>
+    {last && <p><strong>{t('ew.grams', { g: last.averageG.toFixed(1) })}</strong> <span className="hint">{date(last.date)} · {t('ew.n', { n: formatInt(last.eggs) })}</span></p>}
+    {r.ok ? <><dl className="money-lines"><div><dt>{t('gr.feed_kg')}</dt><dd>{formatInt(r.feedKg)} kg</dd></div><div><dt>{t('ew.egg_kg')}</dt><dd>{formatInt(r.eggKg)} kg</dd></div><div className="sum"><dt>{t('ew.ratio')}</dt><dd>{r.ratio.toFixed(2)}</dd></div></dl><p className="hint">{t('ew.basis', { days: r.days })} {t('ew.how')}</p></> : <Note>{t('gr.insufficient')} {t(`ew.no.${r.reason}`)}</Note>}
+    {rows.length > 0 && <ul className="list">{rows.slice(0, 60).map((w) => { const gone = data.eggWeights.some((x) => x.reverses_id === w.id); return <li key={w.id}><div className="item"><span className={gone ? 'struck' : ''}><strong>{date(w.sample_date)}: {t('ew.grams', { g: (w.total_g / w.eggs).toFixed(1) })}</strong><br /><span className="hint">{[t('ew.n', { n: formatInt(w.eggs) }), w.scale, w.notes].filter(Boolean).join(' · ')}</span></span><span className="end">{gone ? <Badge>{t('mv.corrected')}</Badge> : can('flock.manage') && <Button kind="quiet" label={`${t('act.correct')}: ${date(w.sample_date)}`} onClick={() => setOpen(w)}>{t('act.correct')}</Button>}</span></div></li> })}</ul>}
+    {open === 'weigh' && <EggWeighForm batch={batch} onClose={close} />}
+    {open && typeof open === 'object' && <CorrectSheet title={t('act.correct')} note={t('mv.correct_note')} busy={busy} error={error} onClose={close} onSave={(reason) => run(() => c.reverseEggWeight(actor, open.id, reason)).then((ok) => { if (ok) close() })} />}
+  </Card>
+}
+function EggWeighForm({ batch, onClose }: { batch: Batch; onClose: () => void }) {
+  const { t, actor, today, notify } = useApp()
+  const { busy, error, run } = useAction(t)
+  const [id] = useState(newId)
+  const { f, set } = useForm({ date: today, eggs: '30', total: '', tray: '', scale: '', notes: '' })
+  const eggs = parseNumber(f.eggs) ?? 0, grams = (parseNumber(f.total) ?? 0) - (parseNumber(f.tray || '0') ?? 0)
+  return <Sheet title={`${t('ew.record')}: ${batch.code}`} onClose={onClose}><form onSubmit={(e) => { e.preventDefault(); void run(async () => {
+    await c.recordEggWeight(actor, { id, batchId: batch.id, date: read.date(f.date, t('f.date')), eggs: read.int(f.eggs, t('ew.eggs')), totalG: Math.round(read.number(f.total, t('ew.total'))) - Math.round(read.number(f.tray || '0', t('ew.tray'))), scale: f.scale, notes: f.notes })
+    notify(t('act.saved'))
+  }).then((ok) => ok && onClose()) }}>
+    <Note>{t('ew.tip', { n: MIN_EGGS })}</Note>
+    <TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /><NumField label={t('ew.eggs')} value={f.eggs} onChange={set('eggs')} />
+    <div className="two"><NumField label={t('ew.total')} value={f.total} onChange={set('total')} /><NumField optional label={t('ew.tray')} hint={t('ew.tray_help')} value={f.tray} onChange={set('tray')} /></div>
+    {eggs > 0 && grams > 0 && <p role="status">{t('ew.grams', { g: (grams / eggs).toFixed(1) })}</p>}
+    <TextField optional label={t('gr.scale')} value={f.scale} onChange={set('scale')} /><TextField optional label={t('f.notes')} value={f.notes} onChange={set('notes')} /><FormFoot onCancel={onClose} busy={busy} error={error} />
+  </form></Sheet>
 }
 
 function FcrLines({ title, r }: { title: string; r: Fcr }) {

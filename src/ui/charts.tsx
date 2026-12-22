@@ -65,3 +65,26 @@ export function GrowthLine({ points, target, labels }: { points: { day: number; 
       <text x={L} y={H - 5}>{labels.day(from)}</text><text x={W - R} y={H - 5} textAnchor="end">{labels.day(to)}</text>
     </svg></figure>
 }
+
+/** Cash added up month by month: the plan for the whole year, and what really happened so far. The table beside it holds the figures. */
+export function CashLines({ months, labels }: { months: { planTotal: number; actualTotal: number | null; n: number }[]; labels: { title: string; plan: string; actual: string; month: (n: number) => string } }) {
+  const [at, setAt] = useState<number | null>(null)
+  const real = months.filter((m) => m.actualTotal !== null)
+  const values = months.flatMap((m) => [m.planTotal, m.actualTotal ?? 0])
+  const high = Math.max(...values, 0), low = Math.min(...values, 0)
+  const top = high > 0 ? niceMax(high) : 0, bottom = low < 0 ? -niceMax(-low) : 0
+  const x = (i: number) => L + ((i + 0.5) * (W - L - R)) / months.length
+  const y = (v: number) => T + ((top - v) / (top - bottom || 1)) * (H - T - B)
+  const p = months[at ?? Math.max(0, real.length - 1)]!
+  const line = (rows: { i: number; v: number }[]) => rows.map((q) => `${x(q.i)},${y(q.v)}`).join(' ')
+  return <figure className="chart"><figcaption>{labels.title}<span className="legend"><i style={{ background: '#7d8b88' }} />{labels.plan}<i style={{ background: 'var(--turquoise)' }} />{labels.actual}</span></figcaption>
+    <p className="hint">{labels.month(p.n)}: {labels.plan} {formatInt(p.planTotal)}{p.actualTotal !== null && <> · <strong>{labels.actual} {formatInt(p.actualTotal)}</strong></>}</p>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${labels.title}. ${labels.month(p.n)}: ${labels.plan} ${formatInt(p.planTotal)}${p.actualTotal === null ? '' : `, ${labels.actual} ${formatInt(p.actualTotal)}`}`} onPointerLeave={() => setAt(null)}
+      onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAt(Math.min(months.length - 1, Math.max(0, Math.floor((((e.clientX - box.left) / box.width) * W - L) / ((W - L - R) / months.length))))) }}>
+      {[...new Set([top, 0, bottom])].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" /><text x={L - 5} y={y(v) + 3.5} textAnchor="end">{compact(v)}</text></g>)}
+      <polyline points={line(months.map((m, i) => ({ i, v: m.planTotal })))} fill="none" stroke="#7d8b88" strokeWidth="2" strokeDasharray="5 4" />
+      <polyline points={line(real.map((m, i) => ({ i, v: m.actualTotal! })))} fill="none" stroke="var(--turquoise)" strokeWidth="2" strokeLinejoin="round" />
+      {real.map((m, i) => <circle key={m.n} cx={x(i)} cy={y(m.actualTotal!)} r={m === p ? 5 : 4} fill="var(--turquoise)" stroke="var(--paper)" strokeWidth="2" />)}
+      <text x={L} y={H - 5}>{labels.month(1)}</text><text x={W - R} y={H - 5} textAnchor="end">{labels.month(12)}</text>
+    </svg></figure>
+}

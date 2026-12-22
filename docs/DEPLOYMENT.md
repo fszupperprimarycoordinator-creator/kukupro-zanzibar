@@ -1,22 +1,48 @@
 # Deployment, backup and restore
 
-> The app and migrations are tested against embedded Postgres and a local stand-in. **They have not been run on a live Supabase project, and no SMS has been sent.** Do step 4 before trusting it with real records.
+> **Not yet run on a live Supabase project, and no SMS has been sent.** What has been checked: the automated tests use embedded Postgres and a local stand-in; and all eight migrations ran once on Supabase's own Postgres 17 image under the ordinary `postgres` account, with stand-in storage tables for `0007` and `0008`. Supabase's login, API and file services have not been tried. The trial below is how to find out.
 
 ## Device only
 Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is required for offline use). No server is needed. Each phone then keeps its own separate farm.
 
-## With sync
-1. Create a Supabase project. Consider the region: farm data and phone numbers are stored there.
-2. Run `supabase/migrations/0001`, `0002`, `0003`, `0004`, `0005`, `0006` and `0007` in order. `0007` also creates the private storage bucket `farm-files`; keep it private. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
-3. Turn on phone login and connect an SMS provider that delivers to Tanzanian networks. Set a rate limit and a spending cap.
-4. Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, publish `dist/`, then check on real phones:
-   - sign in as owner; create a farm; see it on a second phone
-   - record a death offline, reconnect, and see it counted once
-   - add a photo to a flock, and open it on the second phone; remove it, and check it is gone from the bucket
-   - sign in as a worker and confirm other houses and money are not visible
-5. Never put the service-role key in this app or in any `VITE_` variable. `VITE_` values are public.
+## Trial with sync (no SMS account needed)
+Use a **separate trial project**. The check leaves a small farm behind, and test numbers let anyone who knows the code sign in.
 
-**Updates:** run new migrations **first**, then publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it. Phones still on 0.1 keep syncing after `0004`, but do not receive health records and **do not block sales**, so update every phone. Phones on 0.4 or older do not receive tasks, documents or supplier deposits, so their "owed" figure is too high until they update.
+1. **Create the project** at supabase.com. Choose the region with care: farm data and phone numbers are stored there. Keep the database password out of this folder.
+2. **Create the tables**, either way:
+   - SQL Editor: paste and run each file in `supabase/migrations`, from `0001` to `0008`, in order.
+   - Or from this folder (it asks for the project's ID and database password):
+     ```bash
+     npx supabase link
+     ```
+     ```bash
+     npx supabase db push
+     ```
+   `0007` also creates the storage bucket `farm-files`; keep it private. Never run `supabase/dev/bootstrap.sql`, and never `supabase config push`: `supabase/config.toml` is for local use and holds placeholders.
+3. **Turn on phone login:** Authentication > Sign In / Providers > Phone. An SMS provider must be filled in, but invented values are accepted, because test numbers never get an SMS. Under test phone numbers add two, each with a 6-digit code you choose, and set an expiry date. Numbers go without `+`.
+4. **Fill in `.env.local`** (copy `.env.example`; git ignores it). The project's API settings show the URL and the **publishable** (or `anon`) key. Never use the secret or `service_role` key.
+5. **Run the check.** It takes under a minute and stops at the first problem, saying what to do:
+   ```bash
+   npm run check:server
+   ```
+   It uses the app's own sync code to check sign-in, sync between two phones, photos, that a worker sees no money, and that strangers and signed-out visitors are refused.
+6. **Try it on phones.** Publish as below and sign in with the test numbers:
+   - create a farm; see it on a second phone
+   - record a death in flight mode, reconnect, and see it counted once
+   - photograph something for a flock and open it on the second phone
+   - sign in as a worker; other houses and money must not be visible
+
+## Real use with sync
+1. Create a new project for real records and repeat steps 1 and 2 above.
+2. Connect an SMS provider that delivers to Tanzanian networks. Set a rate limit and a spending cap. **Add no test numbers here.**
+3. Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, and publish `dist/`:
+   ```bash
+   npm run build
+   ```
+4. Sign in on real phones on each network your team uses, and practise a restore, before relying on it.
+5. Never put the secret or service-role key in this app or in any `VITE_` variable. `VITE_` values are public.
+
+**Updates:** run new migrations **first**, then publish the new `dist/`. Phones offer the update and apply it when the user agrees. Add database changes as a new numbered migration, never by editing an old one. Phones may stay offline on the old version for weeks, so keep server changes compatible with it. Phones still on 0.1 keep syncing after `0004`, but do not receive health records and **do not block sales**, so update every phone. Phones on 0.4 or older do not receive tasks, documents or supplier deposits, so their "owed" figure is too high until they update. Phones on 0.5 do not receive egg weights.
 
 ## Backup and restore
 **One farm:** Settings > *Save backup file*, then *Restore a backup file* on another device. The file holds private prices and buyer details in plain text, and the photos on that phone if you include them. Photos never opened on that phone are not in it.

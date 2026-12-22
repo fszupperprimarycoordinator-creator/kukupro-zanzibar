@@ -125,7 +125,7 @@ export interface BudgetResult {
   workingCapital: number
   reserve: number; totalFunding: number
   firstRevenueDate: string | null
-  months: { costs: number; revenue: number; net: number; cumulative: number }[]
+  months: { costs: number; feed: number; chicks: number; revenue: number; net: number; cumulative: number }[]
   /** 1-based month in which cumulative cash first covers all start-up spending; null = not within 12 months. */
   breakEvenMonth: number | null
   yearOperatingResult: number
@@ -171,7 +171,8 @@ export function computeBudget(saved: BudgetAssumptions, lines: readonly LineLike
   let cumulative = -upFront, running = 0, deepest = 0, costsTotal = 0, revenueTotal = 0
   let breakEvenMonth: number | null = null
   for (let m = 0; m < MONTHS; m++) {
-    const costs = monthlyLines + list.reduce((s, f) => s + f.feedByMonth[m]! + f.laterChicksByMonth[m]!, 0)
+    const feed = list.reduce((s, f) => s + f.feedByMonth[m]!, 0), chicks = list.reduce((s, f) => s + f.laterChicksByMonth[m]!, 0)
+    const costs = monthlyLines + feed + chicks
     const revenue = list.reduce((s, f) => s + f.revenueByMonth[m]!, 0)
     // Within a month costs are assumed to fall before revenue.
     deepest = Math.min(deepest, running - costs)
@@ -180,7 +181,7 @@ export function computeBudget(saved: BudgetAssumptions, lines: readonly LineLike
     costsTotal += costs
     revenueTotal += revenue
     if (breakEvenMonth === null && revenueTotal > 0 && cumulative >= 0) breakEvenMonth = m + 1
-    months.push({ costs, revenue, net: revenue - costs, cumulative })
+    months.push({ costs, feed, chicks, revenue, net: revenue - costs, cumulative })
   }
   const monthlyOperating = Math.round(costsTotal / MONTHS)
   const workingCapital = -deepest || 0

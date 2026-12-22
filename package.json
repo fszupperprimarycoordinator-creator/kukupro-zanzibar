@@ -1,6 +1,6 @@
 {
   "name": "kukupro-zanzibar",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "examples": "tsx scripts/export-examples.ts"
+    "examples": "tsx scripts/export-examples.ts",
+    "check:server": "tsx --env-file-if-exists=.env.local scripts/check-server.ts"
   },
   "dependencies": {
     "dexie": "^4.4.7",

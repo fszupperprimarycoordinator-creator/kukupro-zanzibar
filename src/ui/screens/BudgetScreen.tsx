@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { read, useAction, useApp, useForm } from '../app-context'
 import { Badge, Button, Card, Check, DataTable, Empty, FormFoot, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate } from '../kit'
-import { MonthBars } from '../charts'
+import { CashLines, MonthBars } from '../charts'
 import * as c from '../../data/commands'
 import { computeBudget, NO_CHANGE, SCENARIOS, WHAT_IF_KEYS, type BudgetResult } from '../../domain/budget'
+import { compareBudget, KINDS } from '../../domain/forecast'
 import { formatInt, formatQty, fromMilli, priceOf } from '../../domain/units'
 import { CONFIDENCE, COST_TYPES, GROUPS, SECTIONS, type Budget, type BudgetLine, type Group, type GroupPlan } from '../../domain/schemas'
 import { buildReport, lineLabel } from '../../reports/build'
@@ -11,7 +12,7 @@ import { download, fileName, reportPdf, reportXlsx } from '../../reports/export'
 
 /** On a phone the row of sections scrolls sideways; keep the open one in view. */
 const showTab = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest', inline: 'center' })
-const TABS = ['summary', 'plan', ...SECTIONS, 'whatif'] as const
+const TABS = ['summary', 'actual', 'plan', ...SECTIONS, 'whatif'] as const
 type Tab = (typeof TABS)[number]
 const tone = { missing: 'bad', illustrative: 'warn', user_entered: 'plain', verified_quote: 'good' } as const
 
@@ -24,7 +25,7 @@ export function BudgetScreen({ tab: raw, version }: { tab?: string; version?: st
   if (!budget) return <Page title={t('nav.budget')}><Empty>{t('err.not_found')}</Empty></Page>
   const lines = data.budgetLines.filter((l) => l.budget_id === budget.id && l.active)
   const result = computeBudget(budget.assumptions, lines, budget.start_date)
-  const label = (x: Tab) => (x === 'summary' || x === 'plan' || x === 'whatif' ? t(`bud.${x}`) : t(`sec.${x}`))
+  const label = (x: Tab) => (x === 'summary' || x === 'actual' || x === 'plan' || x === 'whatif' ? t(`bud.${x}`) : t(`sec.${x}`))
   const suffix = budget.active ? '' : `/${budget.id}`
   const report = () => buildReport({ ...data, budgets: [{ ...budget, active: true }] }, { id: 'budget', from: today, to: today }, t)
   return <Page title={t('nav.budget')} actions={<><Button disabled={busy} onClick={() => void run(async () => { const r = report(); download(await reportPdf(r, t, lang), fileName(r, 'pdf')) })}>{t('act.pdf')}</Button><Button disabled={busy} onClick={() => void run(async () => { const r = report(); download(await reportXlsx(r, t), fileName(r, 'xlsx')) })}>{t('act.xlsx')}</Button></>}>
@@ -33,7 +34,7 @@ export function BudgetScreen({ tab: raw, version }: { tab?: string; version?: st
     {result.missingPrices > 0 && <Note tone="warn">{t('bud.missing', { n: result.missingPrices })}</Note>}
     {error && <p className="error">{error}</p>}
     <nav className="seg" aria-label={t('nav.budget')}>{TABS.map((x) => <a key={x} href={`#/budget/${x}${suffix}`} aria-current={x === tab ? 'page' : undefined} ref={x === tab ? showTab : undefined}>{label(x)}</a>)}</nav>
-    {tab === 'summary' ? <Summary budget={budget} lines={lines} result={result} onNew={() => setNaming(true)} /> : tab === 'plan' ? <Plan key={budget.id + budget.updated_at} budget={budget} result={result} /> : tab === 'whatif' ? <WhatIfTab budget={budget} lines={lines} base={result} /> : <Lines key={tab} budget={budget} section={tab} lines={lines} />}
+    {tab === 'summary' ? <Summary budget={budget} lines={lines} result={result} onNew={() => setNaming(true)} /> : tab === 'actual' ? <Actual budget={budget} lines={lines} /> : tab === 'plan' ? <Plan key={budget.id + budget.updated_at} budget={budget} result={result} /> : tab === 'whatif' ? <WhatIfTab budget={budget} lines={lines} base={result} /> : <Lines key={tab} budget={budget} section={tab} lines={lines} />}
     {naming && <VersionForm budget={budget} onClose={() => setNaming(false)} onSave={(name) => c.newBudgetVersion(actor, budget.id, name)} />}
   </Page>
 }
@@ -51,6 +52,26 @@ function Summary({ budget, lines, result: r, onNew }: { budget: Budget; lines: B
     <Card title={t('bud.scenarios')}><DataTable label={t('bud.scenarios')} head={[{ title: 'TZS' }, ...(['low', 'base', 'high'] as const).map((k) => ({ title: t(`scn.${k}`), num: true }))]} rows={([['bud.total', 'totalFunding'], ['bud.working', 'workingCapital'], ['bud.year_result', 'yearOperatingResult']] as const).map(([k, f]) => [t(k), ...s.map((x) => formatInt(x[f]))])} /><p className="hint">{t('bud.scenario_note')}</p></Card>
     <Card><MonthBars months={r.months} labels={{ title: t('bud.cashflow'), revenue: t('bud.revenue'), costs: t('bud.costs'), month: (n) => t('bud.month_n', { n }) }} /><details><summary>{t('act.view_all')}</summary><DataTable label={t('bud.cashflow')} head={[{ title: t('bud.month') }, ...(['bud.revenue', 'bud.costs', 'bud.net', 'bud.cumulative'] as const).map((k) => ({ title: t(k), num: true }))]} rows={r.months.map((m, i) => [i + 1, formatInt(m.revenue), formatInt(m.costs), formatInt(m.net), formatInt(m.cumulative)])} /></details></Card>
     <Card title={t('bud.versions')} actions={budget.active && <Button kind="quiet" onClick={onNew}>{t('bud.new_version')}</Button>}><p className="hint">{t('bud.version_note')}</p>{others.length > 0 && <ul className="list">{others.map((b) => <li key={b.id}><a className="item" href={b.active ? '#/budget' : `#/budget/summary/${b.id}`}><span>{b.name}</span><span className="end">›</span></a></li>)}</ul>}</Card>
+  </>
+}
+/** The plan beside the money that really moved. */
+function Actual({ budget, lines }: { budget: Budget; lines: BudgetLine[] }) {
+  const { t, data, today } = useApp()
+  const date = useDate()
+  const c = compareBudget(budget, lines, data, today)
+  const signed = (n: number) => `${n > 0 ? '+' : ''}${formatInt(n)}`
+  const row = (label: string, plan: number, actual: number) => [label, formatInt(plan), <>{formatInt(actual)}<br /><span className="hint">{signed(actual - plan)}</span></>]
+  const head = [{ title: 'TZS' }, { title: t('fc.plan'), num: true }, { title: t('fc.actual_diff'), num: true }]
+  if (budget.start_date > today) return <Card><Empty>{t('fc.not_started', { date: date(budget.start_date) })}</Empty></Card>
+  const past = c.months.filter((m) => m.state !== 'ahead')
+  return <>
+    {c.empty.length > 0 && <Note tone="warn">{t('fc.empty', { months: c.empty.join(', ') })}</Note>}
+    <Card title={t('fc.finished', { n: c.done?.months ?? 0 })}>{!c.done ? <Empty>{t('fc.first_month', { date: date(c.months[0]!.to) })}</Empty> : <div className="tight"><DataTable label={t('fc.finished', { n: c.done.months })} head={head} rows={[row(t('fc.in'), c.done.plan.in, c.done.actual.in), ...KINDS.map((k) => row(t(`fc.${k}`), c.done!.plan[k], c.done!.actual[k])), row(t('fc.net'), c.done.plan.net, c.done.actual.net)]} /></div>}</Card>
+    <Card title={t('fc.start_up')}><div className="tight"><DataTable label={t('fc.start_up')} head={head} rows={[row(t('fc.start_up_paid'), c.startUp.plan, c.startUp.actual)]} /></div><p className="hint">{t('fc.start_up_note')}</p></Card>
+    <Card><CashLines months={c.months} labels={{ title: t('fc.total'), plan: t('fc.plan'), actual: t('fc.actual'), month: (n) => t('bud.month_n', { n }) }} />
+      <details><summary>{t('act.view_all')}</summary><div className="tight"><DataTable label={t('fc.by_month')} head={[{ title: t('bud.month') }, { title: t('fc.net_plan'), num: true }, { title: t('fc.net_actual'), num: true }]} rows={past.map((m) => [<>{t('bud.month_n', { n: m.n })}<br /><span className="hint">{date(m.from)} – {date(m.to)}{m.state === 'now' && ` · ${t('fc.unfinished')}`}</span></>, formatInt(m.plan.net), formatInt(m.actual.net)])} /></div></details>
+      {c.done && <p>{t('fc.year_end', { expected: formatInt(c.yearEnd.expected), plan: formatInt(c.yearEnd.plan) })}</p>}</Card>
+    <Note>{t('fc.note')}</Note><p><a href="#/reports/forecast">{t('rep.forecast')}</a></p>
   </>
 }
 function VersionForm({ budget, onClose, onSave }: { budget: Budget; onClose: () => void; onSave: (name: string) => Promise<unknown> }) {

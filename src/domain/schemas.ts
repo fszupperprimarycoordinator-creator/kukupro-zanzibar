@@ -220,6 +220,12 @@ export const weightSample = z.object({
   scale: text(120), observer: text(120), notes: text(1000), reverses_id: uuid.nullable(),
 }).refine((s) => s.total_g >= s.birds * 10 && s.total_g <= s.birds * 15_000, { message: 'weight_unlikely', path: ['total_g'] })
   .refine((s) => (s.method === 'group' ? s.weights_g.length === 0 : s.weights_g.length === s.birds && s.weights_g.reduce((a, b) => a + b, 0) === s.total_g), { message: 'weights_mismatch', path: ['weights_g'] })
+/** Eggs weighed together, usually a tray. */
+export const eggWeight = z.object({
+  ...base,
+  batch_id: uuid, sample_date: date, eggs: z.number().int().min(1).max(100_000), total_g: positive,
+  scale: text(120), notes: text(1000), reverses_id: uuid.nullable(),
+}).refine((s) => s.total_g >= s.eggs * 20 && s.total_g <= s.eggs * 120, { message: 'egg_weight_unlikely', path: ['total_g'] })
 export const PROFILE_STATUS = ['illustrative', 'user_entered', 'verified'] as const
 /** A target weight range by age, with where it came from. */
 export const growthProfile = z.object({
@@ -283,7 +289,7 @@ export const SCHEMAS = {
   buyers: buyer, sales: sale, sale_items: saleItem, expenses: expense, payments: payment,
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
-  weight_samples: weightSample, breed_profiles: growthProfile,
+  weight_samples: weightSample, breed_profiles: growthProfile, egg_weight_samples: eggWeight,
   suppliers: supplier, purchase_orders: purchaseOrder,
   tasks: task, task_events: taskEvent, documents: document,
 } as const
@@ -316,6 +322,7 @@ export type BudgetLine = Row<'budget_line_items'>
 export type Treatment = Row<'treatment_records'>
 export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
+export type EggWeight = Row<'egg_weight_samples'>
 export type WeightSample = Row<'weight_samples'>
 export type GrowthProfile = Row<'breed_profiles'>
 export type Task = Row<'tasks'>

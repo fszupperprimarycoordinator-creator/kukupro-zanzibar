@@ -8,6 +8,7 @@ import { depositUse, invoiceTotal, lineTotal, saleBalance, paidAmount } from '..
 import { stockOnHand } from '../domain/inventory'
 import { BIRD_PRODUCTS, heldByFlock, heldEggs, isEggItem, restrictionOn, type HealthRecords, type Restriction } from '../domain/health'
 import { bills, orderProgress, orderState, sameName, splitPayment, supplierOf, shareCharge } from '../domain/purchasing'
+import { EGG_GRAMS } from '../domain/eggs'
 import { taskState } from '../domain/tasks'
 import { formatQty, toMilli } from '../domain/units'
 import { GROUPS, MAX_FILE_BYTES, type Batch, type BirdMovement, type EggLog, type Expense, type FarmDocument, type Group, type InventoryItem, type Payment, type PurchaseOrder, type Sale, type StockMovement, type Treatment } from '../domain/schemas'
@@ -769,6 +770,24 @@ export const reverseWeighing = (a: Actor, id: string, reasonText: string) => per
   if ((await db.weight_samples.where('batch_id').equals(s.batch_id).toArray()).some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
   w.insert('weight_samples', { batch_id: s.batch_id, sample_date: s.sample_date, method: s.method, birds: s.birds, total_g: s.total_g, weights_g: s.weights_g, scale: s.scale, observer: s.observer, notes: reason, reverses_id: s.id })
   w.audit('correct_weighing', 'weight_samples', id, reason, s, null)
+})
+export interface EggWeighingInput { id: string; batchId: string; date: string; eggs: number; totalG: number; scale: string; notes: string }
+export const recordEggWeight = (a: Actor, i: EggWeighingInput) => perform(a, 'egg_weight', async (w) => {
+  if (await db.egg_weight_samples.get(i.id)) return
+  await notFuture(a, i.date)
+  await activeBatch(i.batchId)
+  if (i.eggs < 1) throw new AppError('no_eggs')
+  const average = i.totalG / i.eggs
+  if (average < EGG_GRAMS.min || average > EGG_GRAMS.max) throw new AppError('egg_weight_unlikely')
+  w.insert('egg_weight_samples', { batch_id: i.batchId, sample_date: i.date, eggs: i.eggs, total_g: i.totalG, scale: i.scale, notes: i.notes, reverses_id: null }, i.id)
+})
+export const reverseEggWeight = (a: Actor, id: string, reasonText: string) => perform(a, 'correct_egg_weight', async (w) => {
+  const reason = needReason(reasonText)
+  const s = await db.egg_weight_samples.get(id)
+  if (!s || s.reverses_id) throw new AppError('not_found')
+  if ((await db.egg_weight_samples.where('batch_id').equals(s.batch_id).toArray()).some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
+  w.insert('egg_weight_samples', { batch_id: s.batch_id, sample_date: s.sample_date, eggs: s.eggs, total_g: s.total_g, scale: s.scale, notes: reason, reverses_id: s.id })
+  w.audit('correct_egg_weight', 'egg_weight_samples', id, reason, s, null)
 })
 export const saveProfile = (a: Actor, id: string | null, f: Fields<'breed_profiles'>) => perform(a, 'growth_target', async (w) => {
   const fields = { ...f, points: [...f.points].sort((x, y) => x.age_days - y.age_days) }

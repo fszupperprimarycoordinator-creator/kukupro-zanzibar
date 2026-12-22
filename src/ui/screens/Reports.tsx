@@ -5,7 +5,7 @@ import { buildReport, REPORTS, type ReportId } from '../../reports/build'
 import { download, fileName, reportPdf, reportXlsx, show } from '../../reports/export'
 import { addDays, monthStart } from '../../domain/dates'
 
-const NEEDS = { stock: 'stock.read', purchases: 'stock.manage', sales: 'sales', pnl: 'finance', batch_pnl: 'finance', budget: 'finance' } as const
+const NEEDS = { stock: 'stock.read', purchases: 'stock.manage', sales: 'sales', pnl: 'finance', batch_pnl: 'finance', budget: 'finance', forecast: 'finance' } as const
 export function Reports({ id: raw, batchId }: { id?: string; batchId?: string }) {
   const { t, lang, data, today } = useApp()
   const can = useCan()
@@ -21,7 +21,7 @@ export function Reports({ id: raw, batchId }: { id?: string; batchId?: string })
     <ErrorLine text={error} />
     <Card><Select label={t('rep.choose')} value={id} onChange={setId} options={allowed.map((r) => [r, t(`rep.${r}`)] as const)} />
       {id === 'batch_pnl' && <Select label={t('f.batch')} value={batch} onChange={setBatch} options={batches.length ? batches.map((b) => [b.id, b.code] as const) : [['', t('f.none')]]} />}
-      {id !== 'budget' && <div className="two"><TextField type="date" max={to} label={t('f.from')} value={from} onChange={(v) => v && setFrom(v)} /><TextField type="date" max={today} label={t('f.to')} value={to} onChange={(v) => v && setTo(v)} /></div>}</Card>
+      {id !== 'budget' && <div className="two">{id !== 'forecast' && <TextField type="date" max={to} label={t('f.from')} value={from} onChange={(v) => v && setFrom(v)} />}<TextField type="date" max={today} label={t('f.to')} value={to} onChange={(v) => v && setTo(v)} /></div>}</Card>
     {report.notes.map((n) => <Note key={n}>{n}</Note>)}
     {report.sections.map((s) => {
       // Record IDs are for tracing in the exports; on screen they only add noise.

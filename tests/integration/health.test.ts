@@ -277,7 +277,7 @@ describe('upgrading from the first published version', () => {
     await c.createSale(actor, eggs(5))
     // A database exactly as version 1 left it: no new tables, no new fields.
     const old = new Dexie(name)
-    old.version(1).stores(Object.fromEntries(source.tables.filter((t) => !['treatment_records', 'health_events', 'vaccination_events'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
+    old.version(1).stores(Object.fromEntries(source.tables.filter((t) => !['treatment_records', 'health_events', 'vaccination_events', 'egg_weight_samples'].includes(t.name)).map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])))
     for (const t of old.tables) await t.bulkPut((await source.table(t.name).toArray()).map(({ withdrawal_policy: _p, withdrawal_note: _n, treatment_id: _t, ...r }) => r))
     await old.table('kv').put({ key: `cursor:${farmId}`, value: 99 })
     const before = await old.table('inventory_movements').count()

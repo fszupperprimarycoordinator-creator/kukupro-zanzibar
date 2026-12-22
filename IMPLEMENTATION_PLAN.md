@@ -15,16 +15,16 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Offline queue, sync status, conflicts
 - [~] Kiswahili: complete, but needs a fluent reviewer
 
-## Phase 2: production and finance depth (in progress)
+## Phase 2: production and finance depth
 - [x] Eggs, buyer balances, profit by flock and farm, corrections history (done early)
 - [x] Lots and expiry, with a warning 30 days ahead
 - [x] Health events, vaccination calendar, vet's findings, **medicine withdrawal block on sales**
 - [x] Weighing, growth against a chosen target, and FCR
-- [ ] Egg weight samples
+- [x] Egg weight samples, and feed per kilogram of eggs
 - [x] Suppliers, purchase orders, deliveries and supplier balances
 - [x] Deposits paid to a supplier before delivery, and money returned
 - [~] Tasks, documents and photos: tested on the local server, **not with live Supabase Storage or a real phone camera**
-- [ ] Forecast against actual cash
+- [x] Forecast against actual cash
 
 ## Phase 3: 3D farm
 - [ ] Layout editor, scene linked to real houses, 2D fallback, performance tests
@@ -67,4 +67,4 @@ Also tested: layout and automated accessibility rules on every screen in both la
 | A treatment is never recorded, so nothing is blocked | The app cannot know. Staff need to be told to record every medicine |
 | Starting figures are wrong for local strains | Labelled illustrative; expert review before use |
 | Unsent records lost with a phone | Sync state always visible; file backup |
-| Live Supabase behaves differently from the local server | Check list in docs/DEPLOYMENT.md, before real data |
+| Live Supabase behaves differently from the local server | Trial steps in docs/DEPLOYMENT.md and `npm run check:server`, before real data |

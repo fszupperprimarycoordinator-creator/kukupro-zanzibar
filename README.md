@@ -2,7 +2,7 @@
 
 Poultry farm management for a phone with unreliable internet, in Kiswahili and English. Money is in TZS. Built around four groups: Chotara, Kienyeji, Broiler and Layers.
 
-**Status: Phase 0, the Phase 1 MVP and most of Phase 2.** Not yet built: egg weights, forecast against actual cash, 3D farm, market prices and voice. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Status: Phase 0, the Phase 1 MVP and Phase 2.** Not yet tried on a live Supabase project or with real SMS. Not yet built: 3D farm, market prices and voice. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## What works
 - Farm setup that can be left and resumed; houses and flocks; bird arrivals
@@ -12,12 +12,14 @@ Poultry farm management for a phone with unreliable internet, in Kiswahili and E
 - Start-up budget with a confidence label on each price, 12-month forecast, scenarios and what-if
 - Health records, a vaccination calendar, vet's findings, and **a block on selling birds or eggs during a medicine withdrawal period**. The days always come from a label or vet; the app never supplies them
 - Sample weighing, daily gain, evenness, your own target weights, and **feed conversion (FCR) only when the records support it**; otherwise the app says what is missing
+- Egg weights, and feed per kilogram of eggs
+- **The budget beside the money that really moved**, month by month
 - Suppliers, orders, part deliveries, and **what is owed to each supplier**; an order can be sent as text. The app suggests no suppliers or prices
 - **Money paid to a supplier in advance**, used up by that order's deliveries, and money returned
 - Tasks, once or repeating, for a person or a house, with a history of who did them
 - Photos and PDFs on flocks, health records, orders, expenses, sales and tasks; permits with an expiry warning. **Only people who can see the record can see its photos, and location data is removed**
 - Warnings for due health events, active withdrawal periods and stock near its expiry date
-- Fifteen reports, exported as PDF and Excel
+- Sixteen reports, exported as PDF and Excel
 - Optional cloud sync between phones, with a conflict screen and access by role
 - Backup to a file and restore; a clearly labelled fictional demo farm
 
@@ -43,6 +45,9 @@ In a second terminal:
 VITE_SUPABASE_URL=http://localhost:54329 VITE_SUPABASE_ANON_KEY=dev npm run dev
 ```
 Sign in under Settings with any phone number. The code is printed in the first terminal; no SMS is sent.
+
+### On a live Supabase project
+Follow the trial in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It needs no SMS account, and `npm run check:server` tests the project for you.
 
 ## Test
 

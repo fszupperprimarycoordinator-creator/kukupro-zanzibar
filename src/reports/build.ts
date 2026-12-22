@@ -6,17 +6,19 @@ import { cashFlow, paidAmount, profitAndLoss, saleBalance } from '../domain/fina
 import { accounts, bills, orderLineTotal, orderProgress, orderState, orderTotal } from '../domain/purchasing'
 import { computeBudget, SCENARIOS } from '../domain/budget'
 import { againstTarget, dailyGain, feedConversion, feedUse, weighings, type Fcr } from '../domain/growth'
+import { eggFeedConversion, eggWeighings } from '../domain/eggs'
+import { compareBudget, KINDS } from '../domain/forecast'
 import { taskState } from '../domain/tasks'
 import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type EggWeight, type Expense, type FarmDocument, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Membership, type Supplier, type Task, type TaskEvent, type Treatment, type WeightSample } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
   treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
   suppliers: Supplier[]; orders: PurchaseOrder[]
-  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]
+  members: Membership[]; tasks: Task[]; taskEvents: TaskEvent[]; documents: FarmDocument[]; eggWeights: EggWeight[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null
@@ -25,7 +27,7 @@ export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' 
 export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
 /** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
 export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
-export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'tasks', 'documents'] as const
+export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget', 'forecast', 'tasks', 'documents'] as const
 export type ReportId = (typeof REPORTS)[number]
 export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
 
@@ -102,18 +104,26 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
         })
       }
       rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      const eggs: Cell[][] = batches.flatMap((b) => eggWeighings(b.id, d.eggWeights).filter((w) => inPeriod(w.date)).map((w): Cell[] => [w.date, b.code, w.eggs, rounded(w.averageG, 1), [...new Set(w.samples.map((s) => s.scale))].filter(Boolean).join(', '), w.samples.map((s) => s.id).join(' ')]))
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
       const used = d.profiles.filter((p) => batches.some((b) => b.growth_profile_id === p.id))
       sections = [{ title: t('rep.growth'), rows, columns: [col('f.date', 'date'), col('f.batch'), col('gr.age', 'int'), col('gr.birds', 'int'), col('gr.avg_kg', 'qty'), col('gr.gain_col', 'qty'), percent('gr.uniformity'), percent('gr.cv'), col('gr.target_kg'), col('gr.against'), col('gr.scale'), col('rc.id')],
-        notes: [t('gr.uniformity_help'), t('gr.gain_note'), ...used.map((p) => `${t('gr.target')}: ${p.name}, ${t(`gr.status.${p.status}`)}. ${t('gr.source')}: ${p.source}`)] }]
+        notes: [t('gr.uniformity_help'), t('gr.gain_note'), ...used.map((p) => `${t('gr.target')}: ${p.name}, ${t(`gr.status.${p.status}`)}. ${t('gr.source')}: ${p.source}`)] },
+        { title: t('ew.title'), rows: eggs, columns: [col('f.date', 'date'), col('f.batch'), col('ew.eggs', 'int'), col('ew.average', 'qty'), col('gr.scale'), col('rc.id')] }]
       break
     }
     case 'feed': {
       const use: Cell[][] = []
+      const laying: Cell[][] = []
       const fcr: Cell[][] = []
       const line = (code: string, r: Fcr, whole: boolean): Cell[] => [code, r.from, r.to, t(whole ? 'gr.whole' : 'gr.step'), ...(r.ok ? [rounded(r.feedKg, 0), rounded(r.gainKg, 0), rounded(r.fcr, 2), rounded(r.adjusted, 2), r.estimated ? t('gr.fcr_sold') : ''] : [null, null, null, null, `${t('gr.insufficient')} ${fcrReason(r, t)}`])]
       for (const b of batches) {
         const u = feedUse(b.id, d, from, to)
         if (u.kg !== 0) use.push([b.code, u.kg, u.days, rounded(u.perBirdDay, 0), rounded(u.perEgg, 0)])
+        if (eggsOf(b.id).length > 0) {
+          const r = eggFeedConversion(b.id, d, from, to)
+          laying.push(r.ok ? [b.code, r.days, rounded(r.feedKg, 0), rounded(r.eggKg, 0), rounded(r.ratio, 2), ''] : [b.code, null, null, null, null, t(`ew.no.${r.reason}`)])
+        }
         const all = weighings(b.id, d.weights).filter((w) => inPeriod(w.date))
         if (all.length < 2) { if (b.status === 'active') fcr.push(line(b.code, { ok: false, from: all[0]?.date ?? null, to: null, reason: 'one_weighing', values: {} }, true)); continue }
         for (let i = 1; all.length > 2 && i < all.length; i++) fcr.push(line(b.code, feedConversion(b.id, d, all[i - 1]!.date, all[i]!.date), false))
@@ -122,6 +132,7 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
       sections = [
         { title: t('gr.feed_use'), rows: use, total: [t('f.total'), sumColumn(use, 1), null, null, null], columns: [col('f.batch'), col('rc.feed_kg', 'qty'), col('gr.feed_days', 'int'), col('gr.per_bird', 'int'), col('gr.per_egg', 'int')], notes: [t('gr.feed_use_note')] },
         { title: t('gr.fcr'), rows: fcr, columns: [col('f.batch'), col('f.from', 'date'), col('f.to', 'date'), col('gr.period'), col('gr.feed_kg', 'int'), col('gr.gain_kg', 'int'), col('gr.fcr_live', 'qty'), col('gr.fcr_adjusted', 'qty'), col('f.notes')], notes: [t('gr.def_live'), t('gr.def_adjusted'), t('gr.def_period'), t('gr.fcr_estimate'), ...(d.farm.production_system === 'intensive' ? [] : [t('gr.scavenge')])] },
+        { title: t('ew.ratio'), rows: laying, columns: [col('f.batch'), col('ew.days', 'int'), col('gr.feed_kg', 'int'), col('ew.egg_kg', 'int'), col('ew.ratio', 'qty'), col('f.notes')], notes: [t('ew.how')] },
       ]
       break
     }
@@ -224,19 +235,40 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
       sections = [{ title: t('rep.documents'), rows, columns: [col('doc.title'), col('doc.kind'), col('doc.date', 'date'), col('doc.expiry', 'date'), col('doc.about'), col('f.notes'), col('rc.id')], notes: [t('doc.report_note')] }]
       break
     }
+    case 'forecast': {
+      const b = d.budgets.find((x) => x.active)
+      if (!b) break
+      const c = compareBudget(b, d.budgetLines.filter((l) => l.budget_id === b.id && l.active), d, to)
+      const month = (key: 'plan' | 'actual') => (m: (typeof c.months)[number]): Cell[] => [t('bud.month_n', { n: m.n }), m.from, m.to, m[key].in, ...KINDS.map((k) => m[key][k]), m[key].net, key === 'plan' ? m.planTotal : m.actualTotal, key === 'plan' ? '' : m.state === 'now' ? t('fc.unfinished') : '']
+      const columns = [col('bud.month'), col('f.from', 'date'), col('f.to', 'date'), col('fc.in', 'money'), ...KINDS.map((k) => col(`fc.${k}`, 'money')), col('fc.net', 'money'), col('fc.total', 'money'), col('f.notes')]
+      const row = (label: string, plan: number, actual: number): Cell[] => [label, plan, actual, actual - plan]
+      const compared = [col('f.description'), col('fc.plan', 'money'), col('fc.actual', 'money'), col('fc.difference', 'money')]
+      sections = [
+        { title: t('fc.start_up'), rows: [row(t('fc.start_up_paid'), c.startUp.plan, c.startUp.actual)], columns: compared, notes: [t('fc.start_up_note')] },
+        { title: t('fc.finished', { n: c.done?.months ?? 0 }), rows: c.done ? [row(t('fc.in'), c.done.plan.in, c.done.actual.in), ...KINDS.map((k) => row(t(`fc.${k}`), c.done!.plan[k], c.done!.actual[k])), row(t('fc.net'), c.done.plan.net, c.done.actual.net)] : [], columns: compared },
+        { title: t('fc.plan'), rows: c.months.map(month('plan')), columns },
+        { title: t('fc.actual'), rows: c.months.filter((m) => m.state !== 'ahead').map(month('actual')), columns },
+      ]
+      notes.push(`${t('nav.budget')}: ${b.name}`, t('fc.note'))
+      if (c.empty.length) notes.push(t('fc.empty', { months: c.empty.join(', ') }))
+      break
+    }
     case 'budget': {
       const b = d.budgets.find((x) => x.active)
       if (b) sections = budgetSections(b, d.budgetLines.filter((l) => l.budget_id === b.id && l.active), t, notes)
       break
     }
   }
+  // The comparison always runs from the start of the budget.
+  const start = req.id === 'forecast' && d.budgets.find((x) => x.active)?.start_date
+  const begins = start && start <= to ? start : from
   if (req.id !== 'budget') {
     notes.push(t('rep.source'))
     if (d.pendingChanges > 0 && !d.farm.is_demo) notes.push(t('rep.source_pending', { n: d.pendingChanges }))
   }
   if (d.farm.is_demo) notes.unshift(t('demo.banner'))
   const batch = req.id === 'batch_pnl' ? d.batches.find((b) => b.id === req.batchId)?.code : undefined
-  return { id: req.id, title: t(`rep.${req.id}`) + (batch ? `: ${batch}` : ''), farm: d.farm, from: req.id === 'budget' ? null : from, to: req.id === 'budget' ? null : to, sections, notes }
+  return { id: req.id, title: t(`rep.${req.id}`) + (batch ? `: ${batch}` : ''), farm: d.farm, from: req.id === 'budget' ? null : begins, to: req.id === 'budget' ? null : to, sections, notes }
 }
 
 /** Why feed conversion cannot be calculated, and what would fix it. */

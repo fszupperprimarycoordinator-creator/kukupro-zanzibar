@@ -42,6 +42,8 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 | Hen-day % | Eggs ÷ live birds on days with an egg record. The screen states which. |
 | Liveweight FCR | Feed given ÷ (live weight at the end + weight of birds sold or moved out − live weight at the start) |
 | FCR with dead birds' weight added | The same, with the estimated weight of dead and culled birds added to the gain |
+| Feed per kg of eggs | Feed given ÷ (eggs collected × average egg weight), using only days with feed, eggs and a known egg weight; at least 7 days. All collected eggs count, also cracked ones |
+| Egg weight on a day | On a straight line between two samples of 10 eggs or more; beyond them, the nearest sample for up to 14 days |
 | Evenness | Share of birds weighed one by one that are within 10% of the average; 10 birds or more |
 | Revenue | Counted when sold, even if unpaid |
 | Feed and medicine cost | Counted when used, at average purchase cost |
@@ -53,6 +55,7 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 | Cash | Only money actually received or paid |
 | Funding needed | Capital + contingency + pre-opening + first birds + working capital + reserve |
 | Forecast | Losses spread evenly, constant laying rate, 365 days. A plan, not a prediction. |
+| Budget against actual | Money by payment date, in budget months (365 days ÷ 12, from the start date). Start-up holds capital costs, everything before the start date, and chicks paid for in month 1. The rest is compared for finished months only. Costs not yet paid are not in it |
 
 ## Decisions I made that you may want to change
 - One flock per house unless the house is set to allow more.
