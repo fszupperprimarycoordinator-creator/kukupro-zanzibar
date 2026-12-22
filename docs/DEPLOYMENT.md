@@ -39,6 +39,8 @@ Use a **separate trial project**. The check leaves a small farm behind, and test
 ### The same without a computer
 GitHub can run the check and publish the app for you. Steps 1 to 3 above stay the same; on a phone, open `supabase/setup-all.sql` on GitHub, press *Copy raw file*, and paste it into Supabase's SQL Editor.
 
+**One address per app.** On GitHub Pages all your repositories share one address (`name.github.io`). If another installable app of yours is at its root, that app answers for this one too, on every phone that has it. Then host the `dist` folder at an address of its own instead. Found on a real phone on 2026-12-22; the trial app now runs on Vercel, published by hand, so the GitHub button does not update it.
+
 1. In this repository: Settings > Pages > Source: **GitHub Actions**.
 2. Settings > Secrets and variables > Actions > **Variables**: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). Supabase shows both under **Connect** at the top of the project. Both are public in any web app.
 3. On the same page, **Secrets**: add `CHECK_PHONE_1`, `CHECK_PHONE_2` and `CHECK_CODE`, the test numbers and their code.
