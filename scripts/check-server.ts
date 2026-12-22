@@ -140,7 +140,12 @@ useDatabase(owner1)
 await check('a removed photo is gone from the server', async () => {
   await c.removeDocument({ userId: owner.user_id, farmId }, photo, 'check finished')
   await synced()
-  await refused(() => remote.download(`${farmId}/${photo}`), 'Opening a removed photo')
+  // Supabase serves files through a cache that is cleared shortly after a delete. It must be gone soon, not at once.
+  const until = Date.now() + 90_000
+  for (;;) {
+    try { await refused(() => remote.download(`${farmId}/${photo}`), 'Opening a removed photo, 90 seconds later,'); break } catch (e) { if (e instanceof RemoteError || Date.now() > until) throw e }
+    await new Promise((r) => setTimeout(r, 2_000))
+  }
 }, 'Check the delete rule on storage.objects; migration 0007 creates it.')
 console.log(`\nAll ${step} checks passed. The farm "Server check" stays on the server, so use a trial project, not your real one.`)
 process.exit(0)

@@ -108,3 +108,6 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - The app reads figures from the sentence with fixed rules, on the phone. Its words were chosen without a fluent reviewer; ask workers which words they really use.
 - "Trei" counts as 30 eggs, and the sum is shown. "Elfu kumi na mbili" is left out because it can mean 12,000 or 10,002.
 - A sentence with "hakuna", "si", "au" or similar gives no figures, because those words can turn the meaning around.
+
+## Removed photos
+- On a live Supabase project (2026-12-22) a removed photo could still be opened for a moment, from Supabase's file cache. In two measurements it was gone within about 2 seconds, for every login. A `no-store` header did not prevent the caching. People who already opened a photo may of course have kept it.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+### Fixed
+- The trial check looked for a removed photo too soon. Supabase's file cache is cleared a moment after a delete, so the check now waits up to 90 seconds, and still fails if the photo stays
+
 ## 0.9.0 - 2026-12-22
 ### Added
 - Daily log: speak or type a sentence, such as "Kuku watatu wamekufa, mayai mia mbili", and the app fills in deaths, culls, eggs and feed for you to check. It never saves by itself, and leaves out anything unclear
