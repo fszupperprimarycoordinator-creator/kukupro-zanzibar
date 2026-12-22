@@ -101,3 +101,10 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - Outside the Nordic countries its forecast has a resolution of about 9 km, so it cannot tell one side of a district from the other. It is not the Tanzanian authority's official forecast or warning service.
 - The phone contacts MET Norway directly, which its terms allow for low-volume sites. If many farms use the app, the terms require a server in between.
 - No heat warnings are given. The specification asks for a reviewed rule set, and there is none yet.
+
+## Voice entry
+- Speech becomes text in the browser, not in KukuPro. MDN states that some browsers send the sound to a web service for this, so it needs the internet and consent. No offline speech recognition is included or claimed.
+- Whether a phone knows Kiswahili cannot be asked in advance on Android; the app finds out when it tries. Accuracy with Zanzibar speech, wind and noisy birds is **unknown** and must be tried on the farm.
+- The app reads figures from the sentence with fixed rules, on the phone. Its words were chosen without a fluent reviewer; ask workers which words they really use.
+- "Trei" counts as 30 eggs, and the sum is shown. "Elfu kumi na mbili" is left out because it can mean 12,000 or 10,002.
+- A sentence with "hakuna", "si", "au" or similar gives no figures, because those words can turn the meaning around.

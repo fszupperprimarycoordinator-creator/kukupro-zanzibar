@@ -3,11 +3,13 @@ import { go, read, useAction, useApp, useForm } from '../app-context'
 import { Button, Card, Choice, Empty, ErrorLine, LinkButton, Note, NumField, Page, Select, TextField } from '../kit'
 import { newId } from '../../data/db'
 import { Attachments } from './Documents'
+import { Speak } from './Speak'
 import { saveDailyLog, type DailyLogInput } from '../../data/commands'
 import { liveBirds, netBirds, netEggs, saleableEggs } from '../../domain/flock'
 import { netStock, stockOnHand } from '../../domain/inventory'
 import { formatInt, formatQty, fromMilli, toMilli } from '../../domain/units'
 import { AppError } from '../../domain/errors'
+import type { Heard } from '../../domain/spoken'
 import { restrictionOn } from '../../domain/health'
 import type { Batch } from '../../domain/schemas'
 
@@ -32,11 +34,20 @@ function LogForm({ batch }: { batch: Batch }) {
   const [id] = useState(newId)
   const [review, setReview] = useState<DailyLogInput | null>(null)
   const [done, setDone] = useState(false)
-  const { f, set } = useForm({ date: today, deaths: '', cause: '', culls: '', feeds: [line()], water: 'ok' as DailyLogInput['water'], litres: '', eggs: '', cracked: '', dirty: '', rejected: '', health: '', notes: '' })
+  const [speaking, setSpeaking] = useState(false)
+  const [filled, setFilled] = useState(false)
+  const { f, set, setAll } = useForm({ date: today, deaths: '', cause: '', culls: '', feeds: [line()], water: 'ok' as DailyLogInput['water'], litres: '', eggs: '', cracked: '', dirty: '', rejected: '', health: '', notes: '' })
   const birds = data.birds.filter((m) => m.batch_id === batch.id)
   const laysEggs = batch.production_group !== 'broiler'
   const stockOf = (itemId: string) => stockOnHand(data.stock.filter((m) => m.item_id === itemId))
 
+  // Words only fill in this form. The review screen and the Save button stay in between.
+  const fill = (h: Heard, note: string) => {
+    const s = (n: number | undefined, old: string) => (n === undefined ? old : String(n))
+    setAll((o) => ({ ...o, deaths: s(h.deaths, o.deaths), culls: s(h.culls, o.culls), eggs: s(h.eggs?.total, o.eggs), cracked: s(h.eggs?.cracked, o.cracked), dirty: s(h.eggs?.dirty, o.dirty), rejected: s(h.eggs?.rejected, o.rejected),
+      feeds: h.feed ? o.feeds.map((x, i) => (i === 0 ? { ...x, qty: String(h.feed!.qty), unit: h.feed!.unit } : x)) : o.feeds, notes: [o.notes, note].filter(Boolean).join('\n') }))
+    setFilled(true); setSpeaking(false)
+  }
   const check = () => run(async () => {
     const lines = f.feeds.flatMap((x) => {
       const n = read.number(x.qty, t('log.feed'), 0)
@@ -86,6 +97,8 @@ function LogForm({ batch }: { batch: Batch }) {
   return <Page title={`${t('log.title')}: ${batch.code}`} back="/log">
     <form onSubmit={(e) => { e.preventDefault(); void check() }}>
       {sameDay && <Note>{t('log.already', { deaths: netBirds(birds, ['death'], f.date, f.date), feed: feedSoFar, eggs: netEggs(data.eggs.filter((e) => e.batch_id === batch.id), f.date, f.date).total })}</Note>}
+      <div><Button onClick={() => setSpeaking(true)}>{t('sp.open')}</Button></div>
+      {filled && <Note>{t('sp.filled')}</Note>}
       <Card>
         <TextField label={t('f.date')} type="date" value={f.date} max={today} onChange={set('date')} />
         <div className="two"><NumField stepper label={t('log.deaths')} value={f.deaths} onChange={set('deaths')} /><NumField stepper label={t('log.culls')} value={f.culls} onChange={set('culls')} /></div>
@@ -122,5 +135,6 @@ function LogForm({ batch }: { batch: Batch }) {
       <Button type="submit" kind="primary" wide disabled={busy}>{t('log.review')}</Button>
       <Button kind="quiet" onClick={() => go('/log')}>{t('act.cancel')}</Button>
     </form>
+    {speaking && <Speak eggs={laysEggs} pack={feeds.find((i) => i.id === f.feeds[0]?.item)?.pack_size_milli ? feeds.find((i) => i.id === f.feeds[0]?.item)!.pack_name || t('sp.bags') : null} feedName={feeds.find((i) => i.id === f.feeds[0]?.item)?.name ?? null} onUse={fill} onClose={() => setSpeaking(false)} />}
   </Page>
 }

@@ -47,7 +47,7 @@ const NAV: { path: string; label: Key; needs?: Permission; icon: string; tab?: b
   { path: '/reports', label: 'nav.reports', icon: '' },
   { path: '/settings', label: 'nav.settings', icon: '' },
 ]
-const LATER: Key[] = ['nav.voice', 'nav.advisor']
+const LATER: Key[] = ['nav.advisor']
 
 function useSetting<T>(key: string): T | null | undefined {
   return useLiveQuery(() => kvGet<T>(key).then((v) => v ?? null), [key])

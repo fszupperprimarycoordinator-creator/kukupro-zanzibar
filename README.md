@@ -2,7 +2,7 @@
 
 Poultry farm management for a phone with unreliable internet, in Kiswahili and English. Money is in TZS. Built around four groups: Chotara, Kienyeji, Broiler and Layers.
 
-**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** Not yet tried on a live Supabase project or with real SMS. Not yet built: voice entry and the AI advisor. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** Not yet tried on a live Supabase project or with real SMS. Not yet built: the AI advisor. The app lists it as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## What works
 - Farm setup that can be left and resumed; houses and flocks; bird arrivals
@@ -15,6 +15,7 @@ Poultry farm management for a phone with unreliable internet, in Kiswahili and E
 - Egg weights, and feed per kilogram of eggs
 - **The budget beside the money that really moved**, month by month
 - **Market prices** your farm has noted, each with its date, place and source, and a line only where there is enough to show one
+- **Speak or type a sentence** to fill in the daily log, in Kiswahili or English; you check it before anything is saved
 - **Weather:** readings taken on the farm, and an optional forecast from MET Norway that is off until you accept its terms and each user agrees
 - **Farm map and 3D view** of your own site, coloured by today's warnings, with a look inside each house and back in time. It works offline, and the map takes over where 3D cannot run
 - Suppliers, orders, part deliveries, and **what is owed to each supplier**; an order can be sent as text. The app suggests no suppliers or prices

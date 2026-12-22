@@ -38,7 +38,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Weather readings by hand
 - [~] Forecast from MET Norway: built from its published format and tested with made-up answers, **never tried on the live service**, because its terms must first be accepted by the person in charge
 - [ ] Heat warnings: need limits reviewed by a vet
-- [ ] Kiswahili voice entry
+- [~] Kiswahili voice entry in the daily log: built, and tested with a stand-in microphone; **not yet tried with a real voice or phone**
 - [ ] AI advisor: needs a decision on provider, cost and consent
 - [ ] Marketplace or cooperative (optional)
 

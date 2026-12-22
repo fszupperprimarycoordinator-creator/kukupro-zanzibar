@@ -33,13 +33,14 @@ Use a **separate trial project**. The check leaves a small farm behind, and test
    - record a death in flight mode, reconnect, and see it counted once
    - photograph something for a flock and open it on the second phone
    - open the 3D farm on your cheapest phone: turn it, scroll the page past it, look inside a house, then again in flight mode
+   - in the daily log, press *Speak or type a sentence* and say one in Kiswahili, on Android and on iPhone
    - sign in as a worker; other houses and money must not be visible
 
 ### The same without a computer
-GitHub can run the check and publish the app for you. Steps 1 to 3 above stay the same; on a phone, use the SQL Editor with `supabase/setup-all.sql`.
+GitHub can run the check and publish the app for you. Steps 1 to 3 above stay the same; on a phone, open `supabase/setup-all.sql` on GitHub, press *Copy raw file*, and paste it into Supabase's SQL Editor.
 
 1. In this repository: Settings > Pages > Source: **GitHub Actions**.
-2. Settings > Secrets and variables > Actions > **Variables**: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). Both are public in any web app.
+2. Settings > Secrets and variables > Actions > **Variables**: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). Supabase shows both under **Connect** at the top of the project. Both are public in any web app.
 3. On the same page, **Secrets**: add `CHECK_PHONE_1`, `CHECK_PHONE_2` and `CHECK_CODE`, the test numbers and their code.
 4. Actions > **Trial** > Run workflow. It checks the server, and publishes only if every check passes. The address appears at the end of the run.
 
@@ -79,6 +80,7 @@ Prices change, so confirm them with the provider.
 | Static hosting and a domain | Everyone | none in the app | Often free or low; domain yearly |
 | Supabase (or own Postgres, login and file storage) | Sync and team | URL and public key | Free tier and paid plans; check backup terms, and the storage and download allowance for photos |
 | MET Norway forecast (optional) | Weather screen | none | Free open data; its terms apply |
+| Speech recognition (optional) | Speaking a daily log | none | Built into the phone's browser; its maker may receive the sound |
 | SMS provider | Login codes | Held in Supabase, not the app | Per message |
 
 No maps, AI, mobile-money or messaging service is connected. Payments are recorded by hand.

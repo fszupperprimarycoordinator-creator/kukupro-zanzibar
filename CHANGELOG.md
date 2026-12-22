@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - 2026-12-22
+### Added
+- Daily log: speak or type a sentence, such as "Kuku watatu wamekufa, mayai mia mbili", and the app fills in deaths, culls, eggs and feed for you to check. It never saves by itself, and leaves out anything unclear
+- Speaking uses the browser's own speech recognition. It asks for consent first, needs the internet, and may not know Kiswahili on every phone. Typing works everywhere, also offline
+### Fixed
+- The privacy text still said the app never uses location. The weather forecast of 0.8.0 can, after the user agrees. The text now says so, and explains the microphone
+
 ## 0.8.0 - 2026-12-22
 Phase 4, first part, and an easier trial.
 
