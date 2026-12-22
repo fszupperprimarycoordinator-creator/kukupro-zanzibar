@@ -7,7 +7,7 @@ Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is requ
 
 ## With sync
 1. Create a Supabase project. Consider the region: farm data and phone numbers are stored there.
-2. Run `supabase/migrations/0001`, `0002`, `0003` and `0004` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
+2. Run `supabase/migrations/0001`, `0002`, `0003`, `0004` and `0005` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
 3. Turn on phone login and connect an SMS provider that delivers to Tanzanian networks. Set a rate limit and a spending cap.
 4. Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, publish `dist/`, then check on real phones:
    - sign in as owner; create a farm; see it on a second phone
@@ -39,7 +39,7 @@ No weather, maps, AI, mobile-money or messaging service is connected. Payments a
 
 ## Approvals and reviews before real use
 - Veterinarian: how the app counts withdrawal days (after the last dose, sale from the following day) and its advice wording
-- Veterinarian or livestock officer: feed, space, mortality and laying figures
+- Veterinarian or livestock officer: feed, space, mortality and laying figures; the FCR method and any target weights
 - Fluent Kiswahili speaker, ideally from Zanzibar: all wording
 - The responsible Zanzibar authorities: the permit checklist, whose items are prompts and not legal advice
 - Someone qualified on Tanzanian data protection: phone numbers and buyer details, and hosting outside the country

@@ -25,6 +25,8 @@ Source of truth: `supabase/migrations/` on the server and `src/domain/schemas.ts
 | `treatment_records` | fixed once saved | Medicine or vaccine given, doses, lot, withdrawal rules and their source | A stated period needs a source. Unknown can be filled in once; can be cancelled |
 | `health_events` | fixed once saved | Signs seen, or a professional's findings | A diagnosis needs a named professional; can be cancelled |
 | `vaccination_events` | editable | Health calendar: due date, programme, responsible person | Products need a programme or instruction |
+| `breed_profiles` | editable | Target weight range by age, source, status | Needs a source; "checked" needs a date |
+| `weight_samples` | ledger | Birds weighed, total grams, each weight if taken one by one | 10 g to 15 kg per bird; the weights must add up to the total |
 | `daily_flock_logs` | append-only | Date, water, notes | |
 | `bird_movements` | ledger | Every change in bird numbers | Quantity positive; the kind gives the sign |
 | `egg_production_logs` | ledger | Total, cracked, dirty, rejected | Parts cannot exceed total |
@@ -50,7 +52,6 @@ On the phone only: `ops` (queue of unsent operations) and `kv` (language, sessio
 | alerts | Calculated on screen, not stored |
 | cash_flow_forecasts | Calculated from the budget version |
 | app_settings | `farms` fields and phone `kv` |
-| weight_samples, breed_profiles | **Planned, Phase 2** |
 | veterinary_visits | `health_events` of kind `professional`; a planned visit is a calendar check |
 | purchase_orders, tasks, documents | **Planned, Phase 2** |
 | market_price_observations | **Planned, Phase 4** |

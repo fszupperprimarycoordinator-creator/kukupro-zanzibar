@@ -2,7 +2,7 @@
 
 Poultry farm management for a phone with unreliable internet, in Kiswahili and English. Money is in TZS. Built around four groups: Chotara, Kienyeji, Broiler and Layers.
 
-**Status: Phase 0, the Phase 1 MVP and the health part of Phase 2.** Not yet built: 3D farm, weights and FCR, market prices, photos and voice. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Status: Phase 0, the Phase 1 MVP and the health and growth parts of Phase 2.** Not yet built: 3D farm, market prices, photos and voice. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## What works
 - Farm setup that can be left and resumed; houses and flocks; bird arrivals
@@ -11,6 +11,7 @@ Poultry farm management for a phone with unreliable internet, in Kiswahili and E
 - Feed and stock, buyers, sales, part payments, receipts, expenses, profit and loss, cash
 - Start-up budget with a confidence label on each price, 12-month forecast, scenarios and what-if
 - Health records, a vaccination calendar, vet's findings, and **a block on selling birds or eggs during a medicine withdrawal period**. The days always come from a label or vet; the app never supplies them
+- Sample weighing, daily gain, evenness, your own target weights, and **feed conversion (FCR) only when the records support it**; otherwise the app says what is missing
 - Warnings for due health events, active withdrawal periods and stock near its expiry date
 - Ten reports, exported as PDF and Excel
 - Optional cloud sync between phones, with a conflict screen and access by role

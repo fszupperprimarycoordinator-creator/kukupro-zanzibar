@@ -19,8 +19,9 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Eggs, buyer balances, profit by flock and farm, corrections history (done early)
 - [x] Lots and expiry, with a warning 30 days ahead
 - [x] Health events, vaccination calendar, vet's findings, **medicine withdrawal block on sales**
-- [ ] Weights, growth and FCR (next)
-- [ ] Suppliers, purchase orders, tasks, documents and photos
+- [x] Weighing, growth against a chosen target, and FCR
+- [ ] Egg weight samples
+- [ ] Suppliers, purchase orders, tasks, documents and photos (next)
 - [ ] Forecast against actual cash
 
 ## Phase 3: 3D farm
@@ -47,7 +48,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 | 10 | Two devices, safe conflict | Pass | conflicts, e2e/sync |
 | 11 | Log survives restart offline | Pass | e2e/farm, commands |
 | 12 | Feed reduced once and reconciles | Pass | commands, domain |
-| 13 | FCR hidden without data | **Not built** | No FCR is shown anywhere. Phase 2 |
+| 13 | FCR hidden without data | Pass | growth, e2e/growth. Gives the reason instead of a figure |
 | 14 | Hen-day % states its basis | Pass | domain |
 | 15 | Withdrawal warning or block | Pass | health, e2e/health. Only as good as the treatments and days people enter |
 | 16 | Sale updates receipt, balance and stock | Pass | commands, e2e/farm |
@@ -56,7 +57,7 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 | 19 | 3D selection and fallback | **Not built** | Phase 3 |
 | 20 | Exports hold period, currency, totals, notes | Pass | reports, e2e/farm |
 
-Also tested: layout and automated accessibility rules on every screen in both languages at 360 px, keyboard use, damaged backup files, date boundaries, records from another farm, upgrading a phone from 0.1, restoring a 0.1 backup. Not tested: real phones, low memory, screen readers.
+Also tested: layout and automated accessibility rules on every screen in both languages at 360 px, keyboard use, damaged backup files, date boundaries, records from another farm, upgrading a phone from 0.1 and 0.2, restoring a 0.1 backup. Not tested: real phones, low memory, screen readers.
 
 ## Risks
 | Risk | Response |

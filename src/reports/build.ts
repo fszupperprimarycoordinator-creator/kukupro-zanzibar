@@ -1,17 +1,18 @@
 import type { Key, Translate } from '../i18n'
 import { addDays, formatDate } from '../domain/dates'
-import { liveBirds, mortality, netBirds, netEggs } from '../domain/flock'
+import { ageInDays, liveBirds, mortality, netBirds, netEggs } from '../domain/flock'
 import { averageUnitCost, daysOfStock, netStock, stockOnHand, valueAt } from '../domain/inventory'
 import { cashFlow, paidAmount, profitAndLoss, saleBalance } from '../domain/finance'
 import { computeBudget, SCENARIOS } from '../domain/budget'
+import { againstTarget, dailyGain, feedConversion, feedUse, weighings, type Fcr } from '../domain/growth'
 import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type HealthEvent, type HealthPlan, type Payment, type Treatment } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type Treatment, type WeightSample } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
-  treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]
+  treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null
@@ -20,16 +21,20 @@ export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' 
 export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
 /** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
 export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
-export const REPORTS = ['operations', 'register', 'mortality', 'health', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
+export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
 export type ReportId = (typeof REPORTS)[number]
 export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
 
 const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]))
 const sumColumn = (rows: Cell[][], i: number) => rows.reduce((a, r) => a + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0)
 
+/** A number, so spreadsheets can calculate with it; null stays blank. */
+const rounded = (n: number | null, decimals: number) => (n === null ? null : Number(n.toFixed(decimals)))
+
 export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Report {
   const { from, to } = req
   const col = (key: Key, type: Column['type'] = 'text'): Column => ({ title: t(key), type })
+  const percent = (key: Key): Column => ({ title: `${t(key)} (%)`, type: 'qty' })
   const batches = d.batches.filter((b) => b.status !== 'planned').sort((a, b) => a.code.localeCompare(b.code))
   const birdsOf = (id: string) => d.birds.filter((m) => m.batch_id === id)
   const eggsOf = (id: string) => d.eggs.filter((m) => m.batch_id === id)
@@ -76,6 +81,43 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
         { title: t('flock.history'), columns: [col('f.date', 'date'), col('f.batch'), col('mv.death', 'int'), col('log.cause'), col('rc.id')],
           rows: d.birds.filter((m) => m.kind === 'death' && !m.reverses_id && !reversed.has(m.id) && inPeriod(m.event_date)).sort((a, b) => a.event_date.localeCompare(b.event_date))
             .map((m) => [m.event_date, byId(d.batches).get(m.batch_id)?.code ?? '', m.quantity, m.suspected_cause, m.id]) },
+      ]
+      break
+    }
+    case 'growth': {
+      const rows: Cell[][] = []
+      for (const b of batches) {
+        const all = weighings(b.id, d.weights)
+        const profile = d.profiles.find((p) => p.id === b.growth_profile_id)
+        all.forEach((w, i) => {
+          if (!inPeriod(w.date)) return
+          const gain = i > 0 ? dailyGain(b.id, all[i - 1]!, w, d.birds) : null
+          const x = againstTarget(b, w, profile)
+          rows.push([w.date, b.code, b.hatch_date ? ageInDays(b, w.date) : null, w.birds, rounded(w.averageG / 1000, 3), rounded(gain, 1), rounded(w.uniformity, 0), rounded(w.cv, 1),
+            x ? `${(x.low / 1000).toFixed(2)}–${(x.high / 1000).toFixed(2)}` : null, x ? t(`gr.${x.state}`) : null, [...new Set(w.samples.flatMap((s) => [s.scale, s.observer]))].filter(Boolean).join(', '), w.samples.map((s) => s.id).join(' ')])
+        })
+      }
+      rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      const used = d.profiles.filter((p) => batches.some((b) => b.growth_profile_id === p.id))
+      sections = [{ title: t('rep.growth'), rows, columns: [col('f.date', 'date'), col('f.batch'), col('gr.age', 'int'), col('gr.birds', 'int'), col('gr.avg_kg', 'qty'), col('gr.gain_col', 'qty'), percent('gr.uniformity'), percent('gr.cv'), col('gr.target_kg'), col('gr.against'), col('gr.scale'), col('rc.id')],
+        notes: [t('gr.uniformity_help'), t('gr.gain_note'), ...used.map((p) => `${t('gr.target')}: ${p.name}, ${t(`gr.status.${p.status}`)}. ${t('gr.source')}: ${p.source}`)] }]
+      break
+    }
+    case 'feed': {
+      const use: Cell[][] = []
+      const fcr: Cell[][] = []
+      const line = (code: string, r: Fcr, whole: boolean): Cell[] => [code, r.from, r.to, t(whole ? 'gr.whole' : 'gr.step'), ...(r.ok ? [rounded(r.feedKg, 0), rounded(r.gainKg, 0), rounded(r.fcr, 2), rounded(r.adjusted, 2), r.estimated ? t('gr.fcr_sold') : ''] : [null, null, null, null, `${t('gr.insufficient')} ${fcrReason(r, t)}`])]
+      for (const b of batches) {
+        const u = feedUse(b.id, d, from, to)
+        if (u.kg !== 0) use.push([b.code, u.kg, u.days, rounded(u.perBirdDay, 0), rounded(u.perEgg, 0)])
+        const all = weighings(b.id, d.weights).filter((w) => inPeriod(w.date))
+        if (all.length < 2) { if (b.status === 'active') fcr.push(line(b.code, { ok: false, from: all[0]?.date ?? null, to: null, reason: 'one_weighing', values: {} }, true)); continue }
+        for (let i = 1; all.length > 2 && i < all.length; i++) fcr.push(line(b.code, feedConversion(b.id, d, all[i - 1]!.date, all[i]!.date), false))
+        fcr.push(line(b.code, feedConversion(b.id, d, all[0]!.date, all.at(-1)!.date), true))
+      }
+      sections = [
+        { title: t('gr.feed_use'), rows: use, total: [t('f.total'), sumColumn(use, 1), null, null, null], columns: [col('f.batch'), col('rc.feed_kg', 'qty'), col('gr.feed_days', 'int'), col('gr.per_bird', 'int'), col('gr.per_egg', 'int')], notes: [t('gr.feed_use_note')] },
+        { title: t('gr.fcr'), rows: fcr, columns: [col('f.batch'), col('f.from', 'date'), col('f.to', 'date'), col('gr.period'), col('gr.feed_kg', 'int'), col('gr.gain_kg', 'int'), col('gr.fcr_live', 'qty'), col('gr.fcr_adjusted', 'qty'), col('f.notes')], notes: [t('gr.def_live'), t('gr.def_adjusted'), t('gr.def_period'), t('gr.fcr_estimate'), ...(d.farm.production_system === 'intensive' ? [] : [t('gr.scavenge')])] },
       ]
       break
     }
@@ -160,6 +202,8 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
   return { id: req.id, title: t(`rep.${req.id}`) + (batch ? `: ${batch}` : ''), farm: d.farm, from: req.id === 'budget' ? null : from, to: req.id === 'budget' ? null : to, sections, notes }
 }
 
+/** Why feed conversion cannot be calculated, and what would fix it. */
+export const fcrReason = (r: Extract<Fcr, { ok: false }>, t: Translate): string => t(`gr.no.${r.reason}`, r.values)
 /** "7 days, until 12 Jan 2027", "not entered" or "never allowed", for screens and reports. */
 export function withdrawalText(x: Treatment, use: Use, t: Translate, show: (d: string | null) => string = (d) => d ?? ''): string {
   const r = restrictionOf(x, use)

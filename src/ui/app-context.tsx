@@ -25,10 +25,10 @@ export function useFarmData(farmId: string | null): FarmData | null | undefined 
   return useLiveQuery(async () => {
     if (!farmId) return null
     const of = <T,>(table: { where(k: string): { equals(v: string): { toArray(): PromiseLike<T[]> } } }) => table.where('farm_id').equals(farmId).toArray()
-    const [farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, pendingChanges] = await Promise.all([
+    const [farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, weights, profiles, pendingChanges] = await Promise.all([
       db.farms.get(farmId), of(db.houses), of(db.flock_batches), of(db.daily_flock_logs), of(db.bird_movements), of(db.egg_production_logs), of(db.inventory_items), of(db.inventory_movements),
-      of(db.buyers), of(db.sales), of(db.sale_items), of(db.expenses), of(db.payments), of(db.budget_versions), of(db.budget_line_items), of(db.treatment_records), of(db.health_events), of(db.vaccination_events), db.ops.where('farm_id').equals(farmId).count()])
-    return farm ? { farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, pendingChanges } as FarmData : null
+      of(db.buyers), of(db.sales), of(db.sale_items), of(db.expenses), of(db.payments), of(db.budget_versions), of(db.budget_line_items), of(db.treatment_records), of(db.health_events), of(db.vaccination_events), of(db.weight_samples), of(db.breed_profiles), db.ops.where('farm_id').equals(farmId).count()])
+    return farm ? { farm, houses, batches, logs, birds, eggs, items, stock, buyers, sales, saleItems, expenses, payments, budgets, budgetLines, treatments, healthEvents, plans, weights, profiles, pendingChanges } as FarmData : null
   }, [farmId])
 }
 

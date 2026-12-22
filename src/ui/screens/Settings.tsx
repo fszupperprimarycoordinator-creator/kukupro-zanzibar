@@ -56,7 +56,7 @@ function SyncCard() {
   </Card>
 }
 const plain = (v: unknown): string => (v === null || v === '' ? '–' : typeof v === 'object' ? '…' : String(v))
-const FIELD: Record<string, Key> = { withdrawal_policy: 'farm.withdrawal', source_ref: 'hl.source_ref', meat_days: 'hl.meat', egg_days: 'hl.egg', due_date: 'hl.due', title: 'f.name', name: 'f.name', notes: 'f.notes', breed: 'flock.breed', supplier: 'f.supplier', code: 'flock.code', house_id: 'f.house', status: 'f.status', phone: 'f.phone', district: 'farm.district', role: 'team.role', active: 'team.active', capacity: 'house.capacity', quantity_milli: 'f.quantity', unit_price_tzs: 'f.price', source: 'bud.source', label: 'f.name', birds_ordered: 'flock.ordered', arrival_date: 'flock.arrived' }
+const FIELD: Record<string, Key> = { growth_profile_id: 'gr.target', hatch_date: 'flock.hatched', points: 'gr.targets', withdrawal_policy: 'farm.withdrawal', source_ref: 'hl.source_ref', meat_days: 'hl.meat', egg_days: 'hl.egg', due_date: 'hl.due', title: 'f.name', name: 'f.name', notes: 'f.notes', breed: 'flock.breed', supplier: 'f.supplier', code: 'flock.code', house_id: 'f.house', status: 'f.status', phone: 'f.phone', district: 'farm.district', role: 'team.role', active: 'team.active', capacity: 'house.capacity', quantity_milli: 'f.quantity', unit_price_tzs: 'f.price', source: 'bud.source', label: 'f.name', birds_ordered: 'flock.ordered', arrival_date: 'flock.arrived' }
 function Issue({ op }: { op: Operation }) {
   const { t } = useApp()
   const { busy, error, run } = useAction(t)

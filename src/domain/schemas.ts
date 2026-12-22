@@ -64,6 +64,8 @@ export const batch = z.object({
   birds_ordered: count, extra_birds: count, males: count.nullable(), females: count.nullable(),
   status: z.enum(['planned', 'active', 'closed', 'archived']),
   planned_output_date: date.nullable(), notes: text(2000),
+  /** Target growth curve chosen for this flock. */
+  growth_profile_id: uuid.nullable().default(null),
 })
 export const dailyLog = z.object({
   ...base,
@@ -204,6 +206,24 @@ export const healthPlan = z.object({
   protocol_ref: text(300), responsible: text(120), notes: text(1000),
   status: z.enum(['planned', 'done', 'cancelled']), done_date: date.nullable(), treatment_id: uuid.nullable(),
 }).refine((p) => p.kind === 'check' || p.protocol_ref !== '', { message: 'protocol_needed', path: ['protocol_ref'] })
+/** Birds weighed on one occasion: as a group, or one by one. */
+export const weightSample = z.object({
+  ...base,
+  batch_id: uuid, sample_date: date, method: z.enum(['group', 'individual']), birds: z.number().int().min(1).max(100_000), total_g: positive,
+  weights_g: z.array(z.number().int().min(10, 'weight_unlikely').max(15_000, 'weight_unlikely')).max(500, 'too_many_weights'),
+  scale: text(120), observer: text(120), notes: text(1000), reverses_id: uuid.nullable(),
+}).refine((s) => s.total_g >= s.birds * 10 && s.total_g <= s.birds * 15_000, { message: 'weight_unlikely', path: ['total_g'] })
+  .refine((s) => (s.method === 'group' ? s.weights_g.length === 0 : s.weights_g.length === s.birds && s.weights_g.reduce((a, b) => a + b, 0) === s.total_g), { message: 'weights_mismatch', path: ['weights_g'] })
+export const PROFILE_STATUS = ['illustrative', 'user_entered', 'verified'] as const
+/** A target weight range by age, with where it came from. */
+export const growthProfile = z.object({
+  ...base,
+  name, production_group: group,
+  points: z.array(z.object({ age_days: z.number().int().min(0).max(1000), low_g: z.number().int().min(10, 'weight_unlikely').max(15_000, 'weight_unlikely'), high_g: z.number().int().min(10, 'weight_unlikely').max(15_000, 'weight_unlikely') })).min(1, 'target_points').max(60),
+  source: z.string().trim().min(1, 'target_source').max(300), checked_on: date.nullable(), status: z.enum(PROFILE_STATUS), notes: text(1000), active: z.boolean(),
+}).refine((p) => p.points.every((x) => x.low_g <= x.high_g), { message: 'target_range', path: ['points'] })
+  .refine((p) => new Set(p.points.map((x) => x.age_days)).size === p.points.length, { message: 'target_same_age', path: ['points'] })
+  .refine((p) => p.status !== 'verified' || p.checked_on !== null, { message: 'target_verified', path: ['checked_on'] })
 export const auditEvent = z.object({
   ...base, action: z.string().max(60), table_name: z.string().max(60), record_id: uuid,
   reason: text(500), before: z.unknown(), after: z.unknown(),
@@ -216,6 +236,7 @@ export const SCHEMAS = {
   buyers: buyer, sales: sale, sale_items: saleItem, expenses: expense, payments: payment,
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
+  weight_samples: weightSample, breed_profiles: growthProfile,
 } as const
 export type TableName = keyof typeof SCHEMAS
 export type Row<T extends TableName> = z.infer<(typeof SCHEMAS)[T]>
@@ -224,7 +245,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
-  'treatment_records', 'health_events', 'vaccination_events',
+  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles',
 ])
 
 export type Farm = Row<'farms'>
@@ -246,4 +267,6 @@ export type BudgetLine = Row<'budget_line_items'>
 export type Treatment = Row<'treatment_records'>
 export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
+export type WeightSample = Row<'weight_samples'>
+export type GrowthProfile = Row<'breed_profiles'>
 export type AuditEvent = Row<'audit_events'>

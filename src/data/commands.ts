@@ -1,6 +1,7 @@
 import { db, newId, perform, type Actor, type Fields, type Work } from './db'
 import { AppError } from '../domain/errors'
 import { defaultAssumptions, defaultLines, resizedLines } from '../domain/budget'
+import { BIRD_GRAMS, birdsOnMorning } from '../domain/growth'
 import { addDays, today } from '../domain/dates'
 import { firstNegativeDate, liveBirds, saleableEggs } from '../domain/flock'
 import { invoiceTotal, lineTotal, saleBalance, paidAmount } from '../domain/finance'
@@ -77,7 +78,7 @@ export async function createFarm(userId: string, d: FarmDraft, options: { demo?:
       w.insert('flock_batches', {
         code: `${g.slice(0, 3).toUpperCase()}-${year}-01`, house_id: house.id, production_group: g, breed: '', supplier: '', source_ref: '',
         hatch_date: null, arrival_date: farm.planned_start, birds_ordered: birds[g], extra_birds: 0, males: null, females: null,
-        status: 'planned', planned_output_date: null, notes: '',
+        status: 'planned', planned_output_date: null, notes: '', growth_profile_id: null,
       })
     }
     for (const name of labels.feeds) {
@@ -111,6 +112,7 @@ export const saveHouse = (a: Actor, id: string | null, f: Fields<'houses'>) => p
 export const saveBatch = (a: Actor, id: string | null, f: Omit<Fields<'flock_batches'>, 'status'>) => perform(a, 'save_batch', async (w) => {
   const clash = (await db.flock_batches.where('farm_id').equals(a.farmId).toArray()).some((b) => b.id !== id && b.code.toLowerCase() === f.code.trim().toLowerCase())
   if (clash) throw new AppError('code_in_use')
+  if (f.hatch_date && f.arrival_date && f.hatch_date > f.arrival_date) throw new AppError('hatch_after_arrival')
   if (!id) return w.insert('flock_batches', { ...f, status: 'planned' }).id
   const before = await db.flock_batches.get(id)
   if (!before) throw new AppError('not_found')
@@ -513,6 +515,49 @@ export const saveMember = (a: Actor, id: string | null, f: Omit<Fields<'farm_mem
   const before = await db.farm_memberships.get(id)
   if (!before) throw new AppError('not_found')
   w.update('farm_memberships', before, f)
+})
+
+// ---------------------------------------------------------------- weighing and growth
+
+export interface WeighingInput {
+  id: string; batchId: string; date: string; scale: string; observer: string; notes: string
+  /** Either every bird's weight, or a number of birds and their weight together. */
+  weightsG: number[] | null; birds: number; totalG: number
+}
+export const recordWeighing = (a: Actor, i: WeighingInput) => perform(a, 'weighing', async (w) => {
+  if (await db.weight_samples.get(i.id)) return
+  await notFuture(a, i.date)
+  await activeBatch(i.batchId)
+  const birds = i.weightsG ? i.weightsG.length : i.birds
+  const totalG = i.weightsG ? i.weightsG.reduce((s, x) => s + x, 0) : i.totalG
+  if (birds < 1) throw new AppError('no_weights')
+  const average = totalG / birds
+  if (average < BIRD_GRAMS.min || average > BIRD_GRAMS.max) throw new AppError('weight_unlikely')
+  const moves = await db.bird_movements.where('batch_id').equals(i.batchId).toArray()
+  const present = Math.max(birdsOnMorning(moves, i.date), liveBirds(moves, i.date))
+  if (birds > present) throw new AppError('sample_too_big', { present })
+  w.insert('weight_samples', { batch_id: i.batchId, sample_date: i.date, method: i.weightsG ? 'individual' : 'group', birds, total_g: totalG, weights_g: i.weightsG ?? [], scale: i.scale, observer: i.observer, notes: i.notes, reverses_id: null }, i.id)
+})
+export const reverseWeighing = (a: Actor, id: string, reasonText: string) => perform(a, 'correct_weighing', async (w) => {
+  const reason = needReason(reasonText)
+  const s = await db.weight_samples.get(id)
+  if (!s || s.reverses_id) throw new AppError('not_found')
+  if ((await db.weight_samples.where('batch_id').equals(s.batch_id).toArray()).some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
+  w.insert('weight_samples', { batch_id: s.batch_id, sample_date: s.sample_date, method: s.method, birds: s.birds, total_g: s.total_g, weights_g: s.weights_g, scale: s.scale, observer: s.observer, notes: reason, reverses_id: s.id })
+  w.audit('correct_weighing', 'weight_samples', id, reason, s, null)
+})
+export const saveProfile = (a: Actor, id: string | null, f: Fields<'breed_profiles'>) => perform(a, 'growth_target', async (w) => {
+  const fields = { ...f, points: [...f.points].sort((x, y) => x.age_days - y.age_days) }
+  if (!id) return w.insert('breed_profiles', fields).id
+  const before = await db.breed_profiles.get(id)
+  if (!before) throw new AppError('not_found')
+  w.update('breed_profiles', before, fields)
+  return id
+})
+export const chooseProfile = (a: Actor, batchId: string, profileId: string | null) => perform(a, 'choose_target', async (w) => {
+  const b = await db.flock_batches.get(batchId)
+  if (!b || (profileId && !(await db.breed_profiles.get(profileId)))) throw new AppError('not_found')
+  w.update('flock_batches', b, { growth_profile_id: profileId })
 })
 
 // ---------------------------------------------------------------- health

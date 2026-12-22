@@ -58,6 +58,14 @@ async function build(userId: string, t: Translate): Promise<string> {
   await eggSale(1, 60, null, 540_000, null)
   await c.addExpense(actor, { expense_date: addDays(now, -3), category: 'labour', description: '', supplier: '', amount_tzs: 600_000, batch_id: null, treatment: 'operating' }, true, 'cash')
 
+  // Growth: invented weights and an invented target.
+  const target = await c.saveProfile(actor, null, { name: 'Demo target (fictional)', production_group: 'broiler', points: [[10, 220, 320], [17, 500, 680], [24, 880, 1120], [42, 1800, 2200]].map(([age_days, low_g, high_g]) => ({ age_days: age_days!, low_g: low_g!, high_g: high_g! })), source: 'Fictional demo figure', checked_on: null, status: 'illustrative', notes: '', active: true })
+  await c.chooseProfile(actor, batch('broiler').id, target)
+  const weigh = (ago: number, average: number) => c.recordWeighing(actor, { id: newId(), batchId: batch('broiler').id, date: addDays(now, -ago), scale: '', observer: '', notes: '', weightsG: Array.from({ length: 30 }, (_, i) => Math.round(average * (0.86 + ((i * 7) % 29) / 100))), birds: 0, totalG: 0 })
+  await weigh(14, 280)
+  await weigh(7, 600)
+  await weigh(0, 1020)
+
   // Health: every product, day count and vet here is invented, to show how the sales block works.
   const course = (g: string, product: string, category: 'medicine' | 'vaccine', first: number, last: number, w: c.Withdrawal) => c.recordTreatment(actor, {
     batchId: batch(g).id, category, product, purpose: '', startDate: addDays(now, -first), lastDate: addDays(now, -last), dose: '', givenBy: '', lot: '', expiryDate: null, reaction: '', used: null, planId: null, nextDue: null, ...w,

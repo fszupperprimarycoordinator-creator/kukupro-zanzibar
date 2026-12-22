@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-22
+Phase 2, growth.
+
+### Added
+- Sample weighing, together or one by one; average, daily gain and evenness
+- Target weights by age with a source, chosen per flock, on a chart and as an alert
+- Feed conversion in two stated methods, or the reason it cannot be calculated
+- Growth report; feed and FCR report; hatch date can be entered after arrival
+- Server migration `0005`; phones and backups from earlier versions are upgraded automatically
+
 ## 0.2.0 - 2026-12-22
 Phase 2, health.
 

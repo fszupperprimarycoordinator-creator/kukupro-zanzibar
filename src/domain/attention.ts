@@ -1,15 +1,16 @@
 import { addDays } from './dates'
 import { liveBirds, netBirds } from './flock'
 import { daysOfStock, lotsOnHand, stockOnHand } from './inventory'
+import { againstTarget, weighings, WEIGHT_ALERT_DAYS } from './growth'
 import { heldByFlock, isEggItem, restrictionsOn, salesUnderWithdrawal } from './health'
 import { saleBalance } from './finance'
-import type { Batch, BirdMovement, DailyLog, Farm, HealthEvent, HealthPlan, InventoryItem, Payment, Sale, SaleItem, StockMovement, Treatment } from './schemas'
+import type { Batch, BirdMovement, DailyLog, Farm, GrowthProfile, HealthEvent, HealthPlan, InventoryItem, Payment, Sale, SaleItem, StockMovement, Treatment, WeightSample } from './schemas'
 
 export interface Attention {
   id: string
   severity: 'urgent' | 'attention' | 'info'
   kind: 'mortality' | 'log_missing' | 'reorder' | 'negative_stock' | 'overdue'
-    | 'severe_signs' | 'withdrawal_days' | 'withdrawal_unknown' | 'withdrawal_never' | 'held_eggs' | 'held_eggs_gone' | 'sold_withdrawal' | 'health_due' | 'health_late' | 'expiring' | 'expired'
+    | 'severe_signs' | 'withdrawal_days' | 'withdrawal_unknown' | 'withdrawal_never' | 'held_eggs' | 'held_eggs_gone' | 'sold_withdrawal' | 'health_due' | 'health_late' | 'expiring' | 'expired' | 'underweight'
   subject: string
   link: string
   values: Record<string, string | number>
@@ -27,7 +28,7 @@ export const SEVERE_DAYS = 7
  */
 export function attentionItems(d: {
   farm: Farm; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; items: InventoryItem[]; stock: StockMovement[]
-  sales: Sale[]; saleItems: SaleItem[]; payments: Payment[]; treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]
+  sales: Sale[]; saleItems: SaleItem[]; payments: Payment[]; treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
 }, on: string): Attention[] {
   const out: Attention[] = []
   for (const b of d.batches.filter((x) => x.status === 'active')) {
@@ -41,6 +42,13 @@ export function attentionItems(d: {
     }
     if (liveBirds(birds, on) > 0 && !d.logs.some((l) => l.batch_id === b.id && l.log_date === on)) {
       out.push({ id: `log:${b.id}`, severity: 'info', kind: 'log_missing', subject: b.code, link: `/log/${b.id}`, advice: false, values: {} })
+    }
+    const weighed = weighings(b.id, d.weights).at(-1)
+    const profile = d.profiles.find((p) => p.id === b.growth_profile_id)
+    const against = weighed && weighed.date > addDays(on, -WEIGHT_ALERT_DAYS) ? againstTarget(b, weighed, profile) : null
+    if (against?.state === 'below') {
+      // An unverified target is a hint, not a finding.
+      out.push({ id: `weight:${b.id}`, severity: profile!.status === 'illustrative' ? 'info' : 'attention', kind: 'underweight', subject: b.code, link: `/growth/${b.id}`, advice: false, values: { kg: (weighed!.averageG / 1000).toFixed(2), low: (against.low / 1000).toFixed(2), name: profile!.name, date: weighed!.date } })
     }
     const events = d.healthEvents.filter((e) => e.batch_id === b.id && e.status === 'active')
     const severe = events.filter((e) => e.severity === 'severe' && e.kind === 'signs' && e.event_date > addDays(on, -SEVERE_DAYS)).sort((x, y) => y.event_date.localeCompare(x.event_date))[0]

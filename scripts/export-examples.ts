@@ -13,7 +13,7 @@ import { loadFarm } from '../tests/farm-data'
 useDatabase(openDb('examples'))
 await mkdir('examples', { recursive: true })
 const save = async (name: string, blob: Blob) => writeFile(`examples/${name}`, Buffer.from(await blob.arrayBuffer()))
-const wanted: [ReportId, 'en' | 'sw'][] = [['operations', 'en'], ['operations', 'sw'], ['pnl', 'en'], ['budget', 'en'], ['health', 'en']]
+const wanted: [ReportId, 'en' | 'sw'][] = [['operations', 'en'], ['operations', 'sw'], ['pnl', 'en'], ['budget', 'en'], ['health', 'en'], ['growth', 'en'], ['feed', 'en']]
 const farm = await loadFarm(await createDemoFarm(newId(), translator('en')))
 for (const [id, lang] of wanted) {
   const t = translator(lang)

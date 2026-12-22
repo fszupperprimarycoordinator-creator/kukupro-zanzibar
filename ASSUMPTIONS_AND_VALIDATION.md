@@ -26,12 +26,23 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - It cannot detect a medicine nobody recorded, wrong days copied from a label, or medicated feed that was not entered as a treatment.
 - Also mine: calendar reminders 7 days ahead, expiry warnings 30 days ahead, and severe signs shown for 7 days unless a vet's findings are recorded.
 
+## Growth and feed conversion
+- The app sets **no** target weights. The one example offered, 1.8–2.2 kg at 6–7 weeks for broilers, is the rough range from the project brief and is labelled as an example.
+- A flock is compared with a target only when its hatch date is known and the target covers its age.
+- FCR is withheld, with the reason, when: there are not two weighings on different days; birds joined in between; fewer than 10 birds were weighed (unless that is the whole flock); any day has no feed record; the birds were laying; or there was no gain.
+- My choices, for a livestock officer to confirm: birds are weighed in the morning before feeding, so feed on the last weighing day is not counted; 10 birds is the minimum sample, which is low for 1,000 birds; birds that left are valued at the average weight for their day; a count correction means the starting count was wrong.
+- The feed check is one entry per day. It cannot tell whether that entry was complete.
+- A light flock stays in the alerts for 14 days after the weighing.
+
 ## How results are defined
 | Figure | Definition |
 |---|---|
 | Live birds | Arrivals + additions + transfers in − deaths − culls − sales − transfers out ± corrections. Checked on every date, not only today. |
 | Mortality % | Deaths ÷ birds placed, added or moved in. Culls are separate. |
 | Hen-day % | Eggs ÷ live birds on days with an egg record. The screen states which. |
+| Liveweight FCR | Feed given ÷ (live weight at the end + weight of birds sold or moved out − live weight at the start) |
+| FCR with dead birds' weight added | The same, with the estimated weight of dead and culled birds added to the gain |
+| Evenness | Share of birds weighed one by one that are within 10% of the average; 10 birds or more |
 | Revenue | Counted when sold, even if unpaid |
 | Feed and medicine cost | Counted when used, at average purchase cost |
 | Operating result | Revenue − running costs. Excludes buildings and equipment; **no depreciation or tax**. |

@@ -48,7 +48,7 @@ function BatchForm({ batch, onClose }: { batch?: Batch; onClose: () => void }) {
   const { t, actor, data, today } = useApp()
   const { busy, error, run } = useAction(t)
   const houses = data.houses.filter((h) => h.active || h.id === batch?.house_id)
-  const { f, set } = useForm({ code: batch?.code ?? '', house: batch?.house_id ?? houses[0]?.id ?? '', breed: batch?.breed ?? '', supplier: batch?.supplier ?? '', ref: batch?.source_ref ?? '', arrival: batch?.arrival_date ?? today, ordered: str(batch?.birds_ordered), extra: str(batch?.extra_birds), output: batch?.planned_output_date ?? '', notes: batch?.notes ?? '' })
+  const { f, set } = useForm({ code: batch?.code ?? '', house: batch?.house_id ?? houses[0]?.id ?? '', breed: batch?.breed ?? '', supplier: batch?.supplier ?? '', ref: batch?.source_ref ?? '', arrival: batch?.arrival_date ?? today, ordered: str(batch?.birds_ordered), extra: str(batch?.extra_birds), output: batch?.planned_output_date ?? '', notes: batch?.notes ?? '', hatch: batch?.hatch_date ?? '' })
   const planned = !batch || batch.status === 'planned'
   return <Sheet title={batch ? batch.code : t('flock.new')} onClose={onClose}><form onSubmit={(e) => {
     e.preventDefault()
@@ -56,7 +56,7 @@ function BatchForm({ batch, onClose }: { batch?: Batch; onClose: () => void }) {
       const house = houses.find((h) => h.id === f.house)
       const id = await c.saveBatch(actor, batch?.id ?? null, {
         code: read.text(f.code, t('flock.code')), house_id: read.text(f.house, t('f.house')), production_group: batch?.production_group ?? house!.production_group, breed: f.breed, supplier: f.supplier, source_ref: f.ref,
-        hatch_date: batch?.hatch_date ?? null, arrival_date: planned ? f.arrival || null : batch.arrival_date, birds_ordered: read.int(f.ordered, t('flock.ordered')), extra_birds: read.int(f.extra, t('flock.extra'), 0),
+        growth_profile_id: batch?.growth_profile_id ?? null, hatch_date: planned ? batch?.hatch_date ?? null : f.hatch || null, arrival_date: planned ? f.arrival || null : batch.arrival_date, birds_ordered: read.int(f.ordered, t('flock.ordered')), extra_birds: read.int(f.extra, t('flock.extra'), 0),
         males: batch?.males ?? null, females: batch?.females ?? null, planned_output_date: f.output || null, notes: f.notes,
       })
       onClose()
@@ -66,6 +66,7 @@ function BatchForm({ batch, onClose }: { batch?: Batch; onClose: () => void }) {
     <div className="two"><TextField label={t('flock.code')} value={f.code} onChange={set('code')} /><Select label={t('f.house')} value={f.house} onChange={set('house')} options={houses.map((h) => [h.id, `${h.name} (${t(`grp.${h.production_group}`)})`] as const)} /></div>
     <div className="two"><NumField label={t('flock.ordered')} value={f.ordered} onChange={set('ordered')} /><NumField optional label={t('flock.extra')} value={f.extra} onChange={set('extra')} /></div>
     {planned && <TextField type="date" optional label={t('flock.planned_arrival')} value={f.arrival} onChange={set('arrival')} />}
+    {!planned && <TextField type="date" optional max={batch.arrival_date ?? undefined} label={t('flock.hatched')} value={f.hatch} onChange={set('hatch')} />}
     <div className="two"><TextField optional label={t('flock.breed')} value={f.breed} onChange={set('breed')} /><TextField optional label={t('f.supplier')} value={f.supplier} onChange={set('supplier')} /></div>
     <TextField type="date" optional label={t('flock.output_date')} value={f.output} onChange={set('output')} />
     <TextField multiline optional label={t('f.notes')} value={f.notes} onChange={set('notes')} />
@@ -109,6 +110,7 @@ export function Flock({ id }: { id: string }) {
     {b.status === 'planned' && can('flock.manage') && <Button kind="primary" onClick={() => setOpen('arrival')}>{t('flock.arrival')}</Button>}
     {b.status === 'active' && can('log.write') && <LinkButton kind="primary" to={`/log/${id}`}>{t('home.log_now')}</LinkButton>}
     {b.status === 'active' && <LinkButton to={`/health/${id}`}>{t('hl.link')}</LinkButton>}
+    {b.status !== 'planned' && <LinkButton to={`/growth/${id}`}>{t('gr.title')}</LinkButton>}
     {b.status === 'active' && can('sales') && <LinkButton to={`/sale/new/${id}`}>{t('sale.new')}</LinkButton>}
     {can('flock.manage') && <Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button>}
   </>}>

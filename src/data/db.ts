@@ -49,6 +49,10 @@ export function openDb(name = 'kukupro'): KukuDb {
     // Fetch everything once more: the older app had nowhere to put health records.
     await tx.table('kv').where('key').startsWith('cursor:').delete()
   })
+  db.version(3).stores({ weight_samples: 'id, farm_id, batch_id', breed_profiles: 'id, farm_id' }).upgrade(async (tx) => {
+    await tx.table('flock_batches').toCollection().modify((b) => { b.growth_profile_id ??= null })
+    await tx.table('kv').where('key').startsWith('cursor:').delete()
+  })
   return db
 }
 export let db = openDb()

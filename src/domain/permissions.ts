@@ -6,14 +6,14 @@ import type { Role } from './schemas'
  * to show. tests/integration/roles.test.ts checks the server side.
  */
 export type Permission =
-  | 'farm.edit' | 'flock.read' | 'flock.manage' | 'log.write' | 'stock.read' | 'stock.manage'
+  | 'farm.edit' | 'flock.read' | 'flock.manage' | 'log.write' | 'weigh.write' | 'stock.read' | 'stock.manage'
   | 'health.signs' | 'health.advise' | 'health.treat' | 'health.void'
   | 'sales' | 'finance' | 'team' | 'audit'
 
 const MATRIX: Record<Role, readonly Permission[]> = {
-  owner: ['farm.edit', 'flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales', 'finance', 'team', 'audit'],
-  manager: ['flock.read', 'flock.manage', 'log.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales'],
-  worker: ['flock.read', 'log.write', 'health.signs'],
+  owner: ['farm.edit', 'flock.read', 'flock.manage', 'log.write', 'weigh.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales', 'finance', 'team', 'audit'],
+  manager: ['flock.read', 'flock.manage', 'log.write', 'weigh.write', 'stock.read', 'stock.manage', 'health.signs', 'health.advise', 'health.treat', 'health.void', 'sales'],
+  worker: ['flock.read', 'log.write', 'weigh.write', 'health.signs'],
   vet: ['flock.read', 'health.signs', 'health.advise', 'health.treat'],
   buyer: [],
   sysadmin: [],

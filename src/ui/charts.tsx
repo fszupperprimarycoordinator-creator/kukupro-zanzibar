@@ -44,3 +44,24 @@ export function MonthBars({ months, labels }: { months: { revenue: number; costs
       {months.map((m, i) => <g key={i} onPointerEnter={() => setAt(i)} opacity={at === null || at === i ? 1 : 0.45}><rect x={L + i * slot} y={T} width={slot} height={H - T} fill="transparent" />{bar(L + i * slot + slot / 2 - 9, m.revenue, 'var(--turquoise)')}{bar(L + i * slot + slot / 2 + 1, m.costs, 'var(--spice)')}<text x={L + i * slot + slot / 2} y={H - 5} textAnchor="middle">{i + 1}</text></g>)}
     </svg></figure>
 }
+
+/** Average weight at each weighing over the farm's own target range. The table beside it holds the same figures. */
+export function GrowthLine({ points, target, labels }: { points: { day: number; grams: number; date: string }[]; target: { day: number; low: number; high: number }[]; labels: { title: string; weighed: string; target: string; day: (n: number) => string; kg: (g: number) => string } }) {
+  const [at, setAt] = useState<number | null>(null)
+  const all = [...points.map((p) => p.day), ...target.map((p) => p.day)]
+  const from = Math.min(...all), to = Math.max(...all)
+  const max = niceMax(Math.max(...points.map((p) => p.grams), ...target.map((p) => p.high)) / 1000)
+  const x = (d: number) => L + ((d - from) * (W - L - R)) / Math.max(1, to - from)
+  const y = (g: number) => T + (1 - g / 1000 / max) * (H - T - B)
+  const p = points[at ?? points.length - 1]!
+  const move = (clientX: number, box: DOMRect) => { const px = ((clientX - box.left) / box.width) * W; setAt(points.reduce((best, q, i) => (Math.abs(x(q.day) - px) < Math.abs(x(points[best]!.day) - px) ? i : best), 0)) }
+  return <figure className="chart"><figcaption>{labels.title}<span className="legend"><i style={{ background: 'var(--turquoise)' }} />{labels.weighed}{target.length > 1 && <><i style={{ background: '#c9d2cf' }} />{labels.target}</>}</span></figcaption>
+    <p className="hint">{labels.day(p.day)}: <strong>{labels.kg(p.grams)}</strong></p>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${labels.title}: ${labels.kg(points[0]!.grams)} – ${labels.kg(points.at(-1)!.grams)}`} onPointerMove={(e) => move(e.clientX, e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setAt(null)}>
+      {target.length > 1 && <polygon points={[...target.map((q) => `${x(q.day)},${y(q.high)}`), ...[...target].reverse().map((q) => `${x(q.day)},${y(q.low)}`)].join(' ')} fill="#c9d2cf" />}
+      {[0, max / 2, max].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v * 1000)} y2={y(v * 1000)} className="grid" /><text x={L - 5} y={y(v * 1000) + 3.5} textAnchor="end">{v}</text></g>)}
+      <polyline points={points.map((q) => `${x(q.day)},${y(q.grams)}`).join(' ')} fill="none" stroke="var(--turquoise)" strokeWidth="2" strokeLinejoin="round" />
+      {points.map((q) => <circle key={q.day} cx={x(q.day)} cy={y(q.grams)} r={q === p ? 5 : 4} fill="var(--turquoise)" stroke="var(--paper)" strokeWidth="2" />)}
+      <text x={L} y={H - 5}>{labels.day(from)}</text><text x={W - R} y={H - 5} textAnchor="end">{labels.day(to)}</text>
+    </svg></figure>
+}
