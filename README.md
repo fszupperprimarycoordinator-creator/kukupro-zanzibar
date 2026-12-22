@@ -2,7 +2,7 @@
 
 Poultry farm management for a phone with unreliable internet, in Kiswahili and English. Money is in TZS. Built around four groups: Chotara, Kienyeji, Broiler and Layers.
 
-**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** Not yet tried on a live Supabase project or with real SMS. Not yet built: market prices and voice. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Status: Phase 0, the Phase 1 MVP, Phase 2, Phase 3 and the first part of Phase 4 (market prices and weather).** Not yet tried on a live Supabase project or with real SMS. Not yet built: voice entry and the AI advisor. The app lists these as "Coming later". See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## What works
 - Farm setup that can be left and resumed; houses and flocks; bird arrivals
@@ -50,7 +50,7 @@ VITE_SUPABASE_URL=http://localhost:54329 VITE_SUPABASE_ANON_KEY=dev npm run dev
 Sign in under Settings with any phone number. The code is printed in the first terminal; no SMS is sent.
 
 ### On a live Supabase project
-Follow the trial in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It needs no SMS account, and `npm run check:server` tests the project for you.
+Follow the trial in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It needs no SMS account, and `npm run check:server` tests the project for you. You can also do it all from a phone, with one SQL file and a GitHub button.
 
 ## Test
 
