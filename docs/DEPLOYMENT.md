@@ -7,7 +7,7 @@ Run `npm run build` and put `dist/` on any static host with HTTPS (HTTPS is requ
 
 ## With sync
 1. Create a Supabase project. Consider the region: farm data and phone numbers are stored there.
-2. Run `supabase/migrations/0001`, `0002`, `0003`, `0004` and `0005` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
+2. Run `supabase/migrations/0001`, `0002`, `0003`, `0004`, `0005` and `0006` in order. **Never run `supabase/dev/bootstrap.sql`**; Supabase already has what it creates.
 3. Turn on phone login and connect an SMS provider that delivers to Tanzanian networks. Set a rate limit and a spending cap.
 4. Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set, publish `dist/`, then check on real phones:
    - sign in as owner; create a farm; see it on a second phone

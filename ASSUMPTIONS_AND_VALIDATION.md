@@ -45,6 +45,8 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 | Evenness | Share of birds weighed one by one that are within 10% of the average; 10 birds or more |
 | Revenue | Counted when sold, even if unpaid |
 | Feed and medicine cost | Counted when used, at average purchase cost |
+| Owed to a supplier | Purchases and costs in that supplier's name − payments. Entries without a link count if the name is identical |
+| Received on an order | Deliveries recorded against it, less corrections. Never typed in |
 | Operating result | Revenue − running costs. Excludes buildings and equipment; **no depreciation or tax**. |
 | Cash | Only money actually received or paid |
 | Funding needed | Capital + contingency + pre-opening + first birds + working capital + reserve |
@@ -55,6 +57,11 @@ Feed amounts by age are in the budget's *Birds & feed* tab and in `src/domain/bu
 - Selling on credit needs a named buyer.
 - Only the owner sees wages, expenses, budget and profit; managers do not.
 - Deaths, sales and stock cannot be edited, only corrected with a reason.
+- Managers can order, receive and pay for stock, but only the owner sees orders and costs for chicks.
+- An order changes no stock, cost or cash. Its items are fixed once it is marked as ordered.
+- A delivery charge on an invoice is shared over the goods by cost and becomes part of their cost.
+- One payment to a supplier settles the earliest due purchase first.
+- A deposit paid before delivery cannot be recorded yet.
 - Cracked, dirty and rejected eggs do not enter stock; only the rest can be sold as eggs.
 - Selling during a withdrawal period is never allowed, unless the owner changes it in farm settings.
 - The app opens in Kiswahili.

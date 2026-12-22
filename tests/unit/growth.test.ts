@@ -8,7 +8,7 @@ const meta = { farm_id: 'f', created_at: '', updated_at: '', created_by: 'u', up
 const D = '2026-01-01'
 const d = (n: number) => addDays(D, n)
 const w = (n: number, birds: number, averageG: number, x: Partial<WeightSample> = {}): WeightSample => ({ ...meta, id: crypto.randomUUID(), batch_id: 'b', sample_date: d(n), method: 'group', birds, total_g: birds * averageG, weights_g: [], scale: '', observer: '', notes: '', reverses_id: null, ...x })
-const feed = (n: number, kg: number, x: Partial<StockMovement> = {}): StockMovement => ({ ...meta, id: crypto.randomUUID(), item_id: 'feed', kind: 'issue', quantity_milli: kg * 1000, event_date: d(n), entered_quantity: '', entered_unit: '', batch_id: 'b', log_id: null, sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, lot: '', expiry_date: null, notes: '', reverses_id: null, ...x })
+const feed = (n: number, kg: number, x: Partial<StockMovement> = {}): StockMovement => ({ ...meta, id: crypto.randomUUID(), item_id: 'feed', kind: 'issue', quantity_milli: kg * 1000, event_date: d(n), entered_quantity: '', entered_unit: '', batch_id: 'b', log_id: null, sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, order_id: null, order_line_id: null, lot: '', expiry_date: null, notes: '', reverses_id: null, ...x })
 const item = (id: string, category: InventoryItem['category']): InventoryItem => ({ ...meta, id, name: id, category, base_unit: 'kg', pack_name: '', pack_size_milli: null, reorder_level_milli: 0, active: true })
 const egg = (n: number, total: number): EggLog => ({ ...meta, id: crypto.randomUUID(), batch_id: 'b', log_id: null, log_date: d(n), total, cracked: 0, dirty: 0, rejected: 0, reverses_id: null })
 const tenDays = Array.from({ length: 10 }, (_, i) => feed(i, 20))

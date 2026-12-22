@@ -4,13 +4,14 @@ import { daysOfStock, lotsOnHand, stockOnHand } from './inventory'
 import { againstTarget, weighings, WEIGHT_ALERT_DAYS } from './growth'
 import { heldByFlock, isEggItem, restrictionsOn, salesUnderWithdrawal } from './health'
 import { saleBalance } from './finance'
-import type { Batch, BirdMovement, DailyLog, Farm, GrowthProfile, HealthEvent, HealthPlan, InventoryItem, Payment, Sale, SaleItem, StockMovement, Treatment, WeightSample } from './schemas'
+import { accounts, deliveryMismatch, orderState } from './purchasing'
+import type { Batch, BirdMovement, DailyLog, Expense, Farm, GrowthProfile, HealthEvent, HealthPlan, InventoryItem, Payment, PurchaseOrder, Sale, SaleItem, StockMovement, Supplier, Treatment, WeightSample } from './schemas'
 
 export interface Attention {
   id: string
   severity: 'urgent' | 'attention' | 'info'
   kind: 'mortality' | 'log_missing' | 'reorder' | 'negative_stock' | 'overdue'
-    | 'severe_signs' | 'withdrawal_days' | 'withdrawal_unknown' | 'withdrawal_never' | 'held_eggs' | 'held_eggs_gone' | 'sold_withdrawal' | 'health_due' | 'health_late' | 'expiring' | 'expired' | 'underweight'
+    | 'severe_signs' | 'withdrawal_days' | 'withdrawal_unknown' | 'withdrawal_never' | 'held_eggs' | 'held_eggs_gone' | 'sold_withdrawal' | 'health_due' | 'health_late' | 'expiring' | 'expired' | 'underweight' | 'bill_overdue' | 'order_late' | 'order_mismatch'
   subject: string
   link: string
   values: Record<string, string | number>
@@ -29,6 +30,7 @@ export const SEVERE_DAYS = 7
 export function attentionItems(d: {
   farm: Farm; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; items: InventoryItem[]; stock: StockMovement[]
   sales: Sale[]; saleItems: SaleItem[]; payments: Payment[]; treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
+  suppliers: Supplier[]; orders: PurchaseOrder[]; expenses: Expense[]
 }, on: string): Attention[] {
   const out: Attention[] = []
   for (const b of d.batches.filter((x) => x.status === 'active')) {
@@ -88,6 +90,15 @@ export function attentionItems(d: {
   for (const s of d.sales) {
     const balance = s.due_date && s.due_date < on ? saleBalance(s, d.payments) : 0
     if (balance > 0) out.push({ id: `due:${s.id}`, severity: 'attention', kind: 'overdue', subject: s.receipt_no, link: `/sale/${s.id}`, advice: false, values: { amount: balance, date: s.due_date! } })
+  }
+  const nameOf = (id: string | null) => d.suppliers.find((s) => s.id === id)?.name ?? ''
+  for (const a of accounts(d, on)) if (a.oldestDue) {
+    out.push({ id: `bill:${a.supplierId ?? 'none'}`, severity: 'attention', kind: 'bill_overdue', subject: nameOf(a.supplierId) || '–', link: `/supplier/${a.supplierId ?? 'none'}`, advice: false, values: { amount: a.overdue, date: a.oldestDue } })
+  }
+  for (const o of d.orders) {
+    const base = { subject: o.order_no, link: `/order/${o.id}`, advice: false, severity: 'attention' as const }
+    if (deliveryMismatch(o, d)) out.push({ ...base, id: `mismatch:${o.id}`, kind: 'order_mismatch', values: { supplier: nameOf(o.supplier_id) } })
+    else if (o.status === 'ordered' && o.expected_date && o.expected_date < on && orderState(o, d) !== 'received') out.push({ ...base, id: `late:${o.id}`, kind: 'order_late', values: { supplier: nameOf(o.supplier_id), date: o.expected_date } })
   }
   const rank = { urgent: 0, attention: 1, info: 2 }
   return out.sort((x, y) => rank[x.severity] - rank[y.severity])

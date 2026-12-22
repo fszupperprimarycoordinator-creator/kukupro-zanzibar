@@ -36,6 +36,14 @@ async function build(userId: string, t: Translate): Promise<string> {
   await buy(1, 60, 60_000, 15)
   await buy(2, 40, 58_000, 15)
 
+  // Purchasing: an invented supplier with a part delivery on credit, and an order for chicks.
+  const supplier = await c.saveSupplier(actor, null, { name: 'Demo supplier (fictional)', supplies: ['feed'], phone: '', area: 'Demo', terms: '', source: 'Fictional demo entry', checked_on: null, notes: '', active: true })
+  const hatchery = await c.saveSupplier(actor, null, { name: 'Demo hatchery (fictional)', supplies: ['chicks'], phone: '', area: 'Demo', terms: '', source: 'Fictional demo entry', checked_on: null, notes: '', active: true })
+  const order = newId(), line = newId()
+  await c.saveOrder(actor, order, { supplier_id: supplier, kind: 'stock', order_date: addDays(now, -12), expected_date: addDays(now, -2), terms: '', notes: '', lines: [{ id: line, item_id: feed[2]!.id, batch_id: null, quantity_milli: toMilli(30), unit: labels.labels.bag, unit_milli: 50_000, unit_price_tzs: 58_000 }] }, true)
+  await c.receiveOrder(actor, { id: newId(), orderId: order, date: addDays(now, -9), lines: [{ lineId: line, quantityMilli: toMilli(20), entered: '20', cost: 1_160_000, lot: '', expiryDate: null }], deliveryCharge: 0, paid: false, method: 'cash', dueDate: addDays(now, 5), notes: '' })
+  await c.saveOrder(actor, newId(), { supplier_id: hatchery, kind: 'chicks', order_date: addDays(now, -6), expected_date: addDays(now, 14), terms: '', notes: '', lines: [{ id: newId(), item_id: null, batch_id: batch('kienyeji').id, quantity_milli: toMilli(1_030), unit: t('unit.bird'), unit_milli: 1000, unit_price_tzs: 2_000 }] }, true)
+
   // Two weeks of rounds, with a fixed pattern so the demo is the same every time.
   for (let ago = 14; ago >= 1; ago--) {
     const date = addDays(now, -ago)

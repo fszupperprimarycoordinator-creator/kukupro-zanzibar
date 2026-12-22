@@ -101,6 +101,8 @@ export const stockMovement = z.object({
   batch_id: uuid.nullable(), log_id: uuid.nullable(), sale_id: uuid.nullable(),
   egg_log_id: uuid.nullable(), expense_id: uuid.nullable(), treatment_id: uuid.nullable().default(null),
   lot: text(80), expiry_date: date.nullable(), notes: text(1000), reverses_id: uuid.nullable(),
+  /** The order line this delivery belongs to. */
+  order_id: uuid.nullable().default(null), order_line_id: uuid.nullable().default(null),
 })
 export const buyer = z.object({
   ...base,
@@ -127,6 +129,8 @@ export const EXPENSE_CATEGORIES = ['chicks', 'feed', 'health', 'labour', 'utilit
 export const expense = z.object({
   ...base,
   expense_date: date, category: z.enum(EXPENSE_CATEGORIES), description: text(300), supplier: text(120),
+  /** Link to the supplier list; `supplier` keeps the name as it was. */
+  supplier_id: uuid.nullable().default(null), order_id: uuid.nullable().default(null), due_date: date.nullable().default(null),
   amount_tzs: money, batch_id: uuid.nullable(),
   /** operating → P&L now; stock → P&L when used; capital → never in operating P&L; opening_stock → values stock already owned, no cash. */
   treatment: z.enum(['operating', 'stock', 'capital', 'opening_stock']),
@@ -224,6 +228,28 @@ export const growthProfile = z.object({
 }).refine((p) => p.points.every((x) => x.low_g <= x.high_g), { message: 'target_range', path: ['points'] })
   .refine((p) => new Set(p.points.map((x) => x.age_days)).size === p.points.length, { message: 'target_same_age', path: ['points'] })
   .refine((p) => p.status !== 'verified' || p.checked_on !== null, { message: 'target_verified', path: ['checked_on'] })
+export const SUPPLIES = ['chicks', 'feed', 'health', 'equipment', 'transport', 'other'] as const
+export const supplier = z.object({
+  ...base,
+  name, supplies: z.array(z.enum(SUPPLIES)), phone: text(40), area: text(120), terms: text(300),
+  source: text(300), checked_on: date.nullable(), notes: text(1000), active: z.boolean(),
+})
+export const orderLine = z.object({
+  id: uuid, item_id: uuid.nullable(), batch_id: uuid.nullable(),
+  /** In the unit ordered (bags); unit_milli is how many thousandths of the base unit one of them holds. */
+  quantity_milli: positive, unit: text(40), unit_milli: positive,
+  /** null = not known yet. */
+  unit_price_tzs: money.nullable(),
+})
+export type OrderLine = z.infer<typeof orderLine>
+export const purchaseOrder = z.object({
+  ...base,
+  order_no: z.string().min(1).max(40), supplier_id: uuid, kind: z.enum(['stock', 'chicks']), order_date: date, expected_date: date.nullable(),
+  status: z.enum(['draft', 'ordered', 'closed', 'cancelled']), close_reason: text(500), terms: text(300), notes: text(1000),
+  lines: z.array(orderLine).min(1, 'order_lines').max(50),
+}).refine((o) => !o.expected_date || o.expected_date >= o.order_date, { message: 'expected_before_order', path: ['expected_date'] })
+  .refine((o) => o.lines.every((l) => (o.kind === 'stock' ? l.item_id && !l.batch_id : l.batch_id && !l.item_id)), { message: 'order_lines', path: ['lines'] })
+  .refine((o) => new Set(o.lines.map((l) => l.item_id ?? l.batch_id)).size === o.lines.length, { message: 'order_same_item', path: ['lines'] })
 export const auditEvent = z.object({
   ...base, action: z.string().max(60), table_name: z.string().max(60), record_id: uuid,
   reason: text(500), before: z.unknown(), after: z.unknown(),
@@ -237,6 +263,7 @@ export const SCHEMAS = {
   budget_versions: budget, budget_line_items: budgetLine, audit_events: auditEvent,
   treatment_records: treatment, health_events: healthEvent, vaccination_events: healthPlan,
   weight_samples: weightSample, breed_profiles: growthProfile,
+  suppliers: supplier, purchase_orders: purchaseOrder,
 } as const
 export type TableName = keyof typeof SCHEMAS
 export type Row<T extends TableName> = z.infer<(typeof SCHEMAS)[T]>
@@ -245,7 +272,7 @@ export const TABLES = Object.keys(SCHEMAS) as TableName[]
 /** Tables whose rows may be edited in place (with a version check). All others are append-only. */
 export const EDITABLE: ReadonlySet<TableName> = new Set<TableName>([
   'farms', 'farm_memberships', 'houses', 'flock_batches', 'inventory_items', 'buyers', 'sales', 'budget_versions', 'budget_line_items',
-  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles',
+  'treatment_records', 'health_events', 'vaccination_events', 'breed_profiles', 'suppliers', 'purchase_orders',
 ])
 
 export type Farm = Row<'farms'>
@@ -269,4 +296,6 @@ export type HealthEvent = Row<'health_events'>
 export type HealthPlan = Row<'vaccination_events'>
 export type WeightSample = Row<'weight_samples'>
 export type GrowthProfile = Row<'breed_profiles'>
+export type Supplier = Row<'suppliers'>
+export type PurchaseOrder = Row<'purchase_orders'>
 export type AuditEvent = Row<'audit_events'>

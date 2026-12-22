@@ -133,10 +133,10 @@ export function SalePage({ id }: { id: string }) {
     {open === 'void' && <CorrectSheet title={t('sale.void')} label={t('sale.void')} note={t('sale.void_note')} busy={busy} error={error} onClose={() => { setOpen(null); setError(null) }} onSave={(r) => run(() => c.voidSale(actor, id, r)).then((ok) => { if (ok) setOpen(null) })} />}
   </Page>
 }
-export function PayForm(p: { balance: number; title: string; onClose: () => void; onSave: (v: { amount: number; date: string; method: Payment['method']; reference: string }) => Promise<unknown> }) {
+export function PayForm(p: { balance: number; title: string; note?: string; onClose: () => void; onSave: (v: { amount: number; date: string; method: Payment['method']; reference: string }) => Promise<unknown> }) {
   const { t, today } = useApp()
   const methods = useMethods()
   const { busy, error, run } = useAction(t)
   const { f, set } = useForm({ amount: String(p.balance), date: today, method: 'cash' as Payment['method'], reference: '' })
-  return <Sheet title={p.title} onClose={p.onClose}><form onSubmit={(e) => { e.preventDefault(); void run(() => p.onSave({ amount: read.int(f.amount, t('f.amount')), date: read.date(f.date, t('f.date')), method: f.method, reference: f.reference })).then((ok) => ok && p.onClose()) }}><div className="two"><NumField label={t('f.amount')} value={f.amount} onChange={set('amount')} /><TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /></div><Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /><TextField optional label={t('f.reference')} value={f.reference} onChange={set('reference')} /><FormFoot onCancel={p.onClose} busy={busy} error={error} /></form></Sheet>
+  return <Sheet title={p.title} onClose={p.onClose}><form onSubmit={(e) => { e.preventDefault(); void run(() => p.onSave({ amount: read.int(f.amount, t('f.amount')), date: read.date(f.date, t('f.date')), method: f.method, reference: f.reference })).then((ok) => ok && p.onClose()) }}>{p.note && <Note>{p.note}</Note>}<div className="two"><NumField label={t('f.amount')} value={f.amount} onChange={set('amount')} /><TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} /></div><Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /><TextField optional label={t('f.reference')} value={f.reference} onChange={set('reference')} /><FormFoot onCancel={p.onClose} busy={busy} error={error} /></form></Sheet>
 }

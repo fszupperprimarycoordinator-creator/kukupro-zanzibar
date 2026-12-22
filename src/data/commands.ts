@@ -7,8 +7,9 @@ import { firstNegativeDate, liveBirds, saleableEggs } from '../domain/flock'
 import { invoiceTotal, lineTotal, saleBalance, paidAmount } from '../domain/finance'
 import { stockOnHand } from '../domain/inventory'
 import { BIRD_PRODUCTS, heldByFlock, heldEggs, isEggItem, restrictionOn, type HealthRecords, type Restriction } from '../domain/health'
+import { bills, orderProgress, orderState, sameName, splitPayment, supplierOf, shareCharge } from '../domain/purchasing'
 import { formatQty, toMilli } from '../domain/units'
-import { GROUPS, type Batch, type BirdMovement, type EggLog, type Expense, type Group, type Payment, type Sale, type StockMovement, type Treatment } from '../domain/schemas'
+import { GROUPS, type Batch, type BirdMovement, type EggLog, type Expense, type Group, type InventoryItem, type Payment, type PurchaseOrder, type Sale, type StockMovement, type Treatment } from '../domain/schemas'
 
 // ---------------------------------------------------------------- helpers
 
@@ -36,11 +37,11 @@ async function addBirds(w: Work, rows: NewBird[]): Promise<BirdMovement[]> {
   return added
 }
 type NewStock = Pick<Fields<'inventory_movements'>, 'item_id' | 'kind' | 'quantity_milli' | 'event_date'> & Partial<Fields<'inventory_movements'>>
-function addStock(w: Work, r: NewStock): StockMovement {
+function addStock(w: Work, r: NewStock, id?: string): StockMovement {
   return w.insert('inventory_movements', {
-    entered_quantity: '', entered_unit: '', batch_id: null, log_id: null, sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null,
+    entered_quantity: '', entered_unit: '', batch_id: null, log_id: null, sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, order_id: null, order_line_id: null,
     lot: '', expiry_date: null, notes: '', reverses_id: null, ...r,
-  })
+  }, id)
 }
 async function eggItem(farmId: string) {
   return (await db.inventory_items.where('farm_id').equals(farmId).toArray()).find(isEggItem)
@@ -135,7 +136,7 @@ async function checkHouse(houseId: string, extraBirds: number, batchId: string):
 
 export interface ArrivalInput {
   batchId: string; date: string; received: number; hatchDate: string | null
-  chickCost: number; transportCost: number; paid: boolean; method: Payment['method']
+  chickCost: number; transportCost: number; paid: boolean; method: Payment['method']; dueDate?: string | null
 }
 /** Confirms birds actually received; this, not the planned number, opens the live count. */
 export const recordArrival = (a: Actor, i: ArrivalInput) => perform(a, 'record_arrival', async (w) => {
@@ -145,10 +146,14 @@ export const recordArrival = (a: Actor, i: ArrivalInput) => perform(a, 'record_a
   await notFuture(a, i.date)
   if (i.hatchDate && i.hatchDate > i.date) throw new AppError('hatch_after_arrival')
   await checkHouse(b.house_id, i.received, b.id)
-  w.update('flock_batches', b, { status: 'active', arrival_date: i.date, hatch_date: i.hatchDate })
+  // Only the owner's phone holds chick orders; elsewhere the arrival is saved without the link.
+  const order = await openChickOrder(a.farmId, b.id)
+  const from = order && (await db.suppliers.get(order.supplier_id))
+  const supplier = from?.name ?? b.supplier
+  w.update('flock_batches', b, { status: 'active', arrival_date: i.date, hatch_date: i.hatchDate, supplier: b.supplier || supplier })
   await addBirds(w, [{ batch_id: b.id, kind: 'placement', quantity: i.received, event_date: i.date }])
   for (const [category, amount] of [['chicks', i.chickCost], ['transport', i.transportCost]] as const) {
-    if (amount > 0) addExpenseRows(w, { expense_date: i.date, category, description: b.code, supplier: b.supplier, amount_tzs: amount, batch_id: b.id, treatment: 'operating' }, i.paid, i.method)
+    if (amount > 0) addExpenseRows(w, { expense_date: i.date, category, description: b.code, supplier, supplier_id: from?.id ?? null, order_id: order?.id ?? null, due_date: i.dueDate ?? null, amount_tzs: amount, batch_id: b.id, treatment: 'operating' }, i.paid, i.method)
   }
 })
 
@@ -257,7 +262,7 @@ export const reverseEggs = (a: Actor, id: string, reasonText: string) => perform
 function reverseStockRow(w: Work, m: StockMovement, notes: string): void {
   addStock(w, {
     item_id: m.item_id, kind: m.kind, quantity_milli: m.quantity_milli, event_date: m.event_date, entered_quantity: m.entered_quantity, entered_unit: m.entered_unit,
-    batch_id: m.batch_id, log_id: m.log_id, sale_id: m.sale_id, egg_log_id: m.egg_log_id, expense_id: m.expense_id, treatment_id: m.treatment_id ?? null, lot: m.lot, expiry_date: m.expiry_date, notes, reverses_id: m.id,
+    batch_id: m.batch_id, log_id: m.log_id, sale_id: m.sale_id, egg_log_id: m.egg_log_id, expense_id: m.expense_id, treatment_id: m.treatment_id ?? null, order_id: m.order_id ?? null, order_line_id: m.order_line_id ?? null, lot: m.lot, expiry_date: m.expiry_date, notes, reverses_id: m.id,
   })
 }
 export const saveItem = (a: Actor, id: string | null, f: Fields<'inventory_items'>) => perform(a, 'save_item', async (w) => {
@@ -269,11 +274,12 @@ export const saveItem = (a: Actor, id: string | null, f: Fields<'inventory_items
   return id
 })
 
+const categoryOf = (item: InventoryItem): Expense['category'] => (item.category === 'feed' ? 'feed' : item.category === 'packaging' ? 'packaging' : item.category === 'medicine' || item.category === 'vaccine' ? 'health' : 'other')
 export interface StockInput {
   itemId: string; kind: 'opening' | 'purchase' | 'return' | 'issue' | 'wastage' | 'expiry'
   quantityMilli: number; entered: string; unit: string; date: string; batchId: string | null
   /** Total paid for this quantity; null = not known. */
-  cost: number | null; supplier: string; paid: boolean; method: Payment['method']
+  cost: number | null; supplier: string; supplierId?: string | null; dueDate?: string | null; paid: boolean; method: Payment['method']
   lot: string; expiryDate: string | null; notes: string
 }
 export const recordStock = (a: Actor, i: StockInput) => perform(a, 'stock_movement', async (w) => {
@@ -282,9 +288,8 @@ export const recordStock = (a: Actor, i: StockInput) => perform(a, 'stock_moveme
   if (!item) throw new AppError('not_found')
   let expenseId: string | null = null
   if (i.cost !== null && i.cost > 0 && (i.kind === 'purchase' || i.kind === 'opening')) {
-    const category: Expense['category'] = item.category === 'feed' ? 'feed' : item.category === 'packaging' ? 'packaging' : item.category === 'medicine' || item.category === 'vaccine' ? 'health' : 'other'
     expenseId = addExpenseRows(w, {
-      expense_date: i.date, category, description: `${item.name}: ${formatQty(i.quantityMilli)} ${item.base_unit}`, supplier: i.supplier, amount_tzs: i.cost, batch_id: null,
+      expense_date: i.date, category: categoryOf(item), supplier_id: i.supplierId ?? null, due_date: i.dueDate ?? null, description: `${item.name}: ${formatQty(i.quantityMilli)} ${item.base_unit}`, supplier: i.supplier, amount_tzs: i.cost, batch_id: null,
       treatment: i.kind === 'purchase' ? 'stock' : 'opening_stock',
     }, i.kind === 'purchase' && i.paid, i.method).id
   }
@@ -314,12 +319,13 @@ export const reverseStock = (a: Actor, id: string, reasonText: string) => perfor
 
 // ---------------------------------------------------------------- expenses and payments
 
-type NewExpense = Omit<Fields<'expenses'>, 'reverses_id'>
+type Links = 'supplier_id' | 'order_id' | 'due_date'
+type NewExpense = Omit<Fields<'expenses'>, 'reverses_id' | Links> & Partial<Pick<Fields<'expenses'>, Links>>
 function addPaymentRow(w: Work, p: Partial<Fields<'payments'>> & Pick<Payment, 'direction' | 'amount_tzs' | 'payment_date' | 'method'>): Payment {
   return w.insert('payments', { sale_id: null, expense_id: null, reference: '', reverses_id: null, ...p })
 }
 function addExpenseRows(w: Work, e: NewExpense, paid: boolean, method: Payment['method']): Expense {
-  const row = w.insert('expenses', { ...e, reverses_id: null })
+  const row = w.insert('expenses', { supplier_id: null, order_id: null, ...e, due_date: paid ? null : e.due_date ?? null, reverses_id: null })
   if (paid) addPaymentRow(w, { direction: 'out', expense_id: row.id, amount_tzs: e.amount_tzs, payment_date: e.expense_date, method })
   return row
 }
@@ -333,7 +339,7 @@ async function reverseExpenseRows(w: Work, id: string): Promise<void> {
   const e = await db.expenses.get(id)
   if (!e || e.reverses_id) throw new AppError('not_found')
   if ((await db.expenses.where('farm_id').equals(w.actor.farmId).toArray()).some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
-  w.insert('expenses', { expense_date: e.expense_date, category: e.category, description: e.description, supplier: e.supplier, amount_tzs: e.amount_tzs, batch_id: e.batch_id, treatment: e.treatment, reverses_id: e.id })
+  w.insert('expenses', { expense_date: e.expense_date, category: e.category, description: e.description, supplier: e.supplier, amount_tzs: e.amount_tzs, batch_id: e.batch_id, treatment: e.treatment, supplier_id: e.supplier_id ?? null, order_id: e.order_id ?? null, due_date: e.due_date ?? null, reverses_id: e.id })
   await reversePayments(w, await db.payments.where('expense_id').equals(id).toArray(), await farmToday(w.actor))
 }
 export const addExpense = (a: Actor, e: NewExpense, paid: boolean, method: Payment['method']) => perform(a, 'expense', async (w) => {
@@ -347,13 +353,140 @@ export const reverseExpense = (a: Actor, id: string, reasonText: string) => perf
   await reverseExpenseRows(w, id)
   w.audit('correct_expense', 'expenses', id, reason, await db.expenses.get(id), null)
 })
-export const payExpense = (a: Actor, id: string, amount: number, date: string, method: Payment['method']) => perform(a, 'payment', async (w) => {
+export const payExpense = (a: Actor, id: string, amount: number, date: string, method: Payment['method'], reference = '') => perform(a, 'payment', async (w) => {
   await notFuture(a, date)
   const e = await db.expenses.get(id)
   if (!e) throw new AppError('not_found')
   const balance = e.amount_tzs - paidAmount(await db.payments.where('expense_id').equals(id).toArray())
   if (amount <= 0 || amount > balance) throw new AppError('payment_too_big', { balance })
-  addPaymentRow(w, { direction: 'out', expense_id: id, amount_tzs: amount, payment_date: date, method })
+  addPaymentRow(w, { direction: 'out', expense_id: id, amount_tzs: amount, payment_date: date, method, reference })
+})
+
+/** Undoes one payment made in error. The purchase stays and is owed again. */
+export const reversePayment = (a: Actor, id: string, reasonText: string) => perform(a, 'correct_payment', async (w) => {
+  const reason = needReason(reasonText)
+  const p = await db.payments.get(id)
+  if (!p || p.reverses_id || !p.expense_id) throw new AppError('not_found')
+  const all = await db.payments.where('expense_id').equals(p.expense_id).toArray()
+  if (all.some((x) => x.reverses_id === id)) throw new AppError('already_corrected')
+  await reversePayments(w, [p], await farmToday(a))
+  w.audit('correct_payment', 'payments', id, reason, p, null)
+})
+
+// ---------------------------------------------------------------- suppliers and orders
+
+export const saveSupplier = (a: Actor, id: string | null, f: Fields<'suppliers'>) => perform(a, 'save_supplier', async (w) => {
+  if ((await db.suppliers.where('farm_id').equals(a.farmId).toArray()).some((s) => s.id !== id && sameName(s.name, f.name))) throw new AppError('supplier_exists')
+  if (!id) return w.insert('suppliers', f).id
+  const before = await db.suppliers.get(id)
+  if (!before) throw new AppError('not_found')
+  w.update('suppliers', before, f)
+  return id
+})
+
+async function openChickOrder(farmId: string, batchId: string): Promise<PurchaseOrder | undefined> {
+  return (await db.purchase_orders.where('farm_id').equals(farmId).toArray()).find((o) => o.kind === 'chicks' && o.status === 'ordered' && o.lines.some((l) => l.batch_id === batchId))
+}
+async function orderRecords(farmId: string) {
+  const [stock, birds, batches] = await Promise.all([db.inventory_movements.where('farm_id').equals(farmId).toArray(), db.bird_movements.where('farm_id').equals(farmId).toArray(), db.flock_batches.where('farm_id').equals(farmId).toArray()])
+  return { stock, birds, batches }
+}
+export type OrderInput = Omit<Fields<'purchase_orders'>, 'order_no' | 'status' | 'close_reason'>
+/** Saves an order as a draft, or as sent to the supplier. It changes no stock and no money. */
+export const saveOrder = (a: Actor, id: string, f: OrderInput, ordered: boolean) => perform(a, 'save_order', async (w) => {
+  await notFuture(a, f.order_date)
+  if (!(await db.suppliers.get(f.supplier_id))) throw new AppError('not_found')
+  if (f.lines.length === 0) throw new AppError('order_lines')
+  for (const l of f.lines) {
+    if (!l.batch_id) continue
+    const b = await db.flock_batches.get(l.batch_id)
+    if (!b) throw new AppError('not_found')
+    if (b.status !== 'planned') throw new AppError('already_arrived')
+    const other = await openChickOrder(a.farmId, b.id)
+    if (other && other.id !== id) throw new AppError('already_ordered', { order: other.order_no })
+  }
+  const status = ordered ? 'ordered' : 'draft'
+  const before = await db.purchase_orders.get(id)
+  if (!before) w.insert('purchase_orders', { ...f, order_no: `PO-${receiptNumber(id, f.order_date)}`, status, close_reason: '' }, id)
+  else if (before.status !== 'draft') throw new AppError('order_is_final')
+  else w.update('purchase_orders', before, { ...f, status })
+  return id
+})
+async function orderIn(id: string, ...status: PurchaseOrder['status'][]): Promise<PurchaseOrder> {
+  const o = await db.purchase_orders.get(id)
+  if (!o) throw new AppError('not_found')
+  if (!status.includes(o.status)) throw new AppError('order_is_final')
+  return o
+}
+export const moveDelivery = (a: Actor, id: string, expected: string | null) => perform(a, 'save_order', async (w) => {
+  w.update('purchase_orders', await orderIn(id, 'ordered'), { expected_date: expected })
+})
+/** Cancels an order of which nothing came, or closes one whose remainder will not come. */
+export const endOrder = (a: Actor, id: string, reasonText: string) => perform(a, 'end_order', async (w) => {
+  const reason = needReason(reasonText)
+  const o = await orderIn(id, 'draft', 'ordered')
+  const state = orderState(o, await orderRecords(a.farmId))
+  if (state === 'received') throw new AppError('order_is_final')
+  const status = state === 'part' ? 'closed' : 'cancelled'
+  w.update('purchase_orders', o, { status, close_reason: reason })
+  w.audit('end_order', 'purchase_orders', id, reason, { status: o.status }, { status })
+})
+
+export interface DeliveryInput {
+  /** Id of the first stock row, so a repeated save is recognised. */
+  id: string; orderId: string; date: string
+  /** Quantities in the unit ordered. Cost is for the whole quantity; null = not known. */
+  lines: { lineId: string; quantityMilli: number; entered: string; cost: number | null; lot: string; expiryDate: string | null }[]
+  deliveryCharge: number; paid: boolean; method: Payment['method']; dueDate: string | null; notes: string
+}
+/** Takes a delivery into stock and records what it cost, in one action. */
+export const receiveOrder = (a: Actor, i: DeliveryInput) => perform(a, 'receive_order', async (w) => {
+  if (await db.inventory_movements.get(i.id)) return
+  await notFuture(a, i.date)
+  const o = await orderIn(i.orderId, 'ordered')
+  if (i.date < o.order_date) throw new AppError('before_order')
+  if (i.dueDate && i.dueDate < i.date) throw new AppError('due_before_delivery')
+  const from = await db.suppliers.get(o.supplier_id)
+  const progress = orderProgress(o, await orderRecords(a.farmId))
+  const got = i.lines.filter((l) => l.quantityMilli > 0)
+  if (o.kind !== 'stock' || !from || got.length === 0) throw new AppError('nothing_received')
+  const costed = got.filter((l) => l.cost)
+  if (i.deliveryCharge > 0 && (costed.length === 0 || costed.length < got.length)) throw new AppError('charge_needs_cost')
+  const costs = shareCharge(costed.map((l) => l.cost!), i.deliveryCharge)
+  for (const [n, l] of got.entries()) {
+    const p = progress.find((x) => x.line.id === l.lineId)
+    const item = p && (await db.inventory_items.get(p.line.item_id!))
+    if (!p || !item) throw new AppError('not_found')
+    const quantity = Math.round((l.quantityMilli * p.line.unit_milli) / 1000)
+    if (quantity > p.outstanding) throw new AppError('more_than_ordered', { item: item.name, left: `${formatQty((p.outstanding * 1000) / p.line.unit_milli)} ${p.line.unit}` })
+    const cost = l.cost ? costs[costed.indexOf(l)]! : 0
+    const expense = cost > 0 ? addExpenseRows(w, {
+      expense_date: i.date, category: categoryOf(item), description: `${item.name}: ${formatQty(quantity)} ${item.base_unit}`, supplier: from.name, supplier_id: from.id, order_id: o.id,
+      due_date: i.dueDate, amount_tzs: cost, batch_id: null, treatment: 'stock',
+    }, i.paid, i.method) : null
+    addStock(w, { item_id: item.id, kind: 'purchase', quantity_milli: quantity, event_date: i.date, entered_quantity: l.entered, entered_unit: p.line.unit, expense_id: expense?.id ?? null, order_id: o.id, order_line_id: l.lineId, lot: l.lot, expiry_date: l.expiryDate, notes: i.notes }, n === 0 ? i.id : undefined)
+  }
+})
+/** For chicks whose arrival was recorded without a cost, for example by a manager. */
+export const recordChickCost = (a: Actor, i: { orderId: string; batchId: string; amount: number; dueDate: string | null }) => perform(a, 'expense', async (w) => {
+  const o = await orderIn(i.orderId, 'ordered', 'closed')
+  const b = await db.flock_batches.get(i.batchId)
+  const from = await db.suppliers.get(o.supplier_id)
+  if (!b?.arrival_date || !from || b.status === 'planned' || !o.lines.some((l) => l.batch_id === b.id)) throw new AppError('not_found')
+  if (i.amount <= 0) throw new AppError('amount_required')
+  const all = await db.expenses.where('farm_id').equals(a.farmId).toArray()
+  if (all.some((e) => e.order_id === o.id && e.batch_id === b.id && e.category === 'chicks' && !e.reverses_id && !all.some((x) => x.reverses_id === e.id))) throw new AppError('cost_recorded')
+  addExpenseRows(w, { expense_date: b.arrival_date, category: 'chicks', description: b.code, supplier: from.name, supplier_id: from.id, order_id: o.id, due_date: i.dueDate, amount_tzs: i.amount, batch_id: b.id, treatment: 'operating' }, false, 'cash')
+})
+/** One payment to a supplier, set against the oldest unpaid purchases. */
+export const paySupplier = (a: Actor, i: { supplierId: string; amount: number; date: string; method: Payment['method']; reference: string }) => perform(a, 'payment', async (w) => {
+  await notFuture(a, i.date)
+  const of = (t: 'suppliers' | 'expenses' | 'payments') => db.table(t).where('farm_id').equals(a.farmId).toArray()
+  const [suppliers, expenses, payments] = await Promise.all([of('suppliers'), of('expenses'), of('payments')])
+  const unpaid = bills(expenses, payments).filter((b) => supplierOf(b.expense, suppliers) === i.supplierId)
+  const balance = unpaid.reduce((s, b) => s + b.balance, 0)
+  if (i.amount <= 0 || i.amount > balance) throw new AppError('payment_too_big', { balance })
+  for (const p of splitPayment(unpaid, i.amount)) addPaymentRow(w, { direction: 'out', expense_id: p.expenseId, amount_tzs: p.amount, payment_date: i.date, method: i.method, reference: i.reference })
 })
 
 // ---------------------------------------------------------------- sales

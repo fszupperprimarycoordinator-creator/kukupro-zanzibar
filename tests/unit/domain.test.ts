@@ -11,10 +11,10 @@ import type { EggLog, Expense, InventoryItem, Payment, Sale, SaleItem, StockMove
 const meta = { farm_id: 'f', created_at: '', updated_at: '', created_by: 'u', updated_by: 'u', version: 0 }
 const stock = (kind: StockMovement['kind'], kg: number, event_date: string, x: Partial<StockMovement> = {}): StockMovement => ({
   ...meta, id: crypto.randomUUID(), item_id: 'feed', kind, quantity_milli: toMilli(kg), event_date, entered_quantity: '', entered_unit: '', batch_id: null, log_id: null,
-  sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, lot: '', expiry_date: null, notes: '', reverses_id: null, ...x,
+  sale_id: null, egg_log_id: null, expense_id: null, treatment_id: null, lot: '', expiry_date: null, notes: '', order_id: null, order_line_id: null, reverses_id: null, ...x,
 })
 const expense = (id: string, amount_tzs: number, treatment: Expense['treatment'], x: Partial<Expense> = {}): Expense => ({
-  ...meta, id, expense_date: '2026-01-05', category: 'other', description: '', supplier: '', amount_tzs, batch_id: null, treatment, reverses_id: null, ...x,
+  ...meta, id, expense_date: '2026-01-05', category: 'other', description: '', supplier: '', amount_tzs, batch_id: null, treatment, supplier_id: null, order_id: null, due_date: null, reverses_id: null, ...x,
 })
 const pay = (x: Partial<Payment>): Payment => ({ ...meta, id: crypto.randomUUID(), direction: 'in', sale_id: null, expense_id: null, amount_tzs: 0, payment_date: '2026-01-10', method: 'cash', reference: '', reverses_id: null, ...x })
 

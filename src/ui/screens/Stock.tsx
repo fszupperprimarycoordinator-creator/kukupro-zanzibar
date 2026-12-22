@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { read, useAction, useApp, useCan, useForm } from '../app-context'
-import { Badge, Button, Card, Check, Choice, CorrectSheet, DataTable, Empty, FormFoot, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
+import { Badge, Button, Card, Check, Choice, CorrectSheet, DataTable, Empty, FormFoot, LinkButton, Note, NumField, opt, Page, Select, Sheet, Stat, TextField, useDate, useMethods } from '../kit'
+import { pickedSupplier, SupplierField } from './Purchases'
 import * as c from '../../data/commands'
 import { averageUnitCost, daysOfStock, lotsOnHand, stockOnHand, stockSign, valueAt } from '../../domain/inventory'
+import { onOrder } from '../../domain/purchasing'
 import { formatInt, formatQty, toMilli } from '../../domain/units'
 import { ITEM_CATEGORIES, UNITS, type InventoryItem, type StockMovement } from '../../domain/schemas'
 
@@ -56,14 +58,16 @@ export function StockItem({ id }: { id: string }) {
   const unit = t(`unit.${item.base_unit}`)
   const reversed = new Set(moves.map((m) => m.reverses_id))
   const value = valueAt(Math.max(0, hand), averageUnitCost(moves, new Map(data.expenses.map((e) => [e.id, e]))))
+  const bought = new Map(data.expenses.map((e) => [e.id, e]))
   const rows = moves.filter((m) => !m.reverses_id).sort((a, b) => b.event_date.localeCompare(a.event_date) || b.created_at.localeCompare(a.created_at)).slice(0, 80)
   const manual = item.category !== 'produce'
-  return <Page title={item.name} back="/stock" actions={can('stock.manage') && <>{manual && <Button kind="primary" onClick={() => setOpen('move')}>{t('stock.record')}</Button>}<Button onClick={() => setOpen('count')}>{t('stock.count')}</Button><Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button></>}>
-    <dl className="stats"><Stat label={t('stock.on_hand')} value={`${formatQty(hand)} ${unit}`} sub={item.pack_size_milli ? `${formatQty(hand / (item.pack_size_milli / 1000), 1)} ${item.pack_name}` : undefined} />{days !== null && <Stat label={t('rc.days_left')} value={days} help={t('stock.days_help')} />}{value !== null && manual && <Stat label={t('rc.value')} value={formatInt(value)} />}</dl>
+  const coming = onOrder(id, data.orders, data)
+  return <Page title={item.name} back="/stock" actions={can('stock.manage') && <>{manual && <Button kind="primary" onClick={() => setOpen('move')}>{t('stock.record')}</Button>}{manual && data.suppliers.some((s) => s.active) && <LinkButton to={`/order/new/${id}`}>{t('po.new')}</LinkButton>}<Button onClick={() => setOpen('count')}>{t('stock.count')}</Button><Button onClick={() => setOpen('edit')}>{t('act.edit')}</Button></>}>
+    <dl className="stats"><Stat label={t('stock.on_hand')} value={`${formatQty(hand)} ${unit}`} sub={item.pack_size_milli ? `${formatQty(hand / (item.pack_size_milli / 1000), 1)} ${item.pack_name}` : undefined} />{days !== null && <Stat label={t('rc.days_left')} value={days} help={t('stock.days_help')} />}{coming > 0 && <Stat label={t('po.on_order')} value={`${formatQty(coming)} ${unit}`} />}{value !== null && manual && <Stat label={t('rc.value')} value={formatInt(value)} />}</dl>
     {lotsOnHand(moves).length > 0 && <Card title={t('stock.lots')}><ul className="list">{lotsOnHand(moves).map((l) => <li key={`${l.lot}${l.expiry}`}><div className="item"><span><strong>{l.lot || t('stock.no_lot')}</strong><br /><span className="hint">{t('stock.expires', { date: date(l.expiry) })}</span></span><span className="end">{formatQty(l.milli)} {unit}{l.expiry < today && <><br /><Badge tone="bad">{t('stock.expired')}</Badge></>}</span></div></li>)}</ul><p className="hint">{t('stock.lots_help')}</p></Card>}
     <Card title={t('stock.ledger')}>{rows.length === 0 ? <Empty>{t('stock.empty')}</Empty> : <DataTable label={t('stock.ledger')} head={[{ title: t('f.date') }, { title: t('f.record') }, { title: `${t('f.quantity')} (${unit})`, num: true }, { title: t('f.action') }]} rows={rows.map((m) => {
       const gone = reversed.has(m.id)
-      const note = [data.batches.find((b) => b.id === m.batch_id)?.code, m.lot, m.expiry_date && t('stock.expires', { date: date(m.expiry_date) }), m.notes].filter(Boolean).join(' · ')
+      const note = [data.batches.find((b) => b.id === m.batch_id)?.code, m.lot, bought.get(m.expense_id ?? '')?.supplier, bought.has(m.expense_id ?? '') && `TZS ${formatInt(bought.get(m.expense_id!)!.amount_tzs)}`, m.expiry_date && t('stock.expires', { date: date(m.expiry_date) }), m.notes].filter(Boolean).join(' · ')
       return [date(m.event_date), <><span className={gone ? 'struck' : ''}>{t(`sk.${m.kind}`)}</span>{note && <><br /><span className="hint">{note}</span></>}</>, <span className={gone ? 'struck' : ''}>{stockSign(m) > 0 ? '+' : '−'}{formatQty(m.quantity_milli)}</span>, gone ? <Badge>{t('mv.corrected')}</Badge> : can('stock.manage') && !m.sale_id && !m.egg_log_id && !m.treatment_id ? <Button kind="quiet" onClick={() => setOpen(m)}>{t('act.correct')}</Button> : '']
     })} />}</Card>
     {open === 'move' && <MoveForm item={item} hasMoves={moves.length > 0} onClose={close} />}
@@ -77,19 +81,19 @@ function MoveForm({ item, hasMoves, onClose }: { item: InventoryItem; hasMoves: 
   const { t, actor, today, data } = useApp()
   const methods = useMethods()
   const { busy, error, run } = useAction(t)
-  const { f, set } = useForm({ kind: (hasMoves ? 'purchase' : 'opening') as c.StockInput['kind'], qty: '', unit: item.pack_size_milli ? 'pack' : 'base', date: today, batch: '', cost: '', supplier: '', paid: true, method: 'cash' as c.StockInput['method'], lot: '', expiry: '', notes: '' })
+  const { f, set } = useForm({ kind: (hasMoves ? 'purchase' : 'opening') as c.StockInput['kind'], qty: '', unit: item.pack_size_milli ? 'pack' : 'base', date: today, batch: '', cost: '', supplier: '', supplierId: '', due: '', paid: true, method: 'cash' as c.StockInput['method'], lot: '', expiry: '', notes: '' })
   const incoming = f.kind === 'purchase' || f.kind === 'opening'
   const unit = t(`unit.${item.base_unit}`)
   return <Sheet title={item.name} onClose={onClose}><form onSubmit={(e) => { e.preventDefault(); void run(async () => {
     const n = read.number(f.qty, t('f.quantity'))
     const pack = f.unit === 'pack' && item.pack_size_milli
-    await c.recordStock(actor, { itemId: item.id, kind: f.kind, quantityMilli: pack ? Math.round(n * item.pack_size_milli!) : toMilli(n), entered: f.qty.trim(), unit: pack ? item.pack_name : item.base_unit, date: read.date(f.date, t('f.date')), batchId: incoming ? null : f.batch || null, cost: incoming && f.cost.trim() ? read.int(f.cost, t('stock.cost')) : null, supplier: f.supplier, paid: f.paid, method: f.method, lot: f.lot, expiryDate: incoming && f.expiry ? f.expiry : null, notes: f.notes })
+    await c.recordStock(actor, { itemId: item.id, kind: f.kind, quantityMilli: pack ? Math.round(n * item.pack_size_milli!) : toMilli(n), entered: f.qty.trim(), unit: pack ? item.pack_name : item.base_unit, date: read.date(f.date, t('f.date')), batchId: incoming ? null : f.batch || null, cost: incoming && f.cost.trim() ? read.int(f.cost, t('stock.cost')) : null, ...pickedSupplier(f.supplierId, f.supplier, data.suppliers), dueDate: f.due || null, paid: f.paid, method: f.method, lot: f.lot, expiryDate: incoming && f.expiry ? f.expiry : null, notes: f.notes })
   }).then((ok) => ok && onClose()) }}>
     <Choice label={t('stock.kind')} value={f.kind} onChange={set('kind')} options={opt(['opening', 'purchase', 'issue', 'return', 'wastage', 'expiry'] as const, (k) => t(`sk.${k}`))} />
     <div className="two"><NumField decimal label={t('f.quantity')} value={f.qty} onChange={set('qty')} /><Choice label={t('f.unit')} value={f.unit} onChange={set('unit')} options={[...(item.pack_size_milli ? [['pack', `${item.pack_name} (${formatQty(item.pack_size_milli)} ${unit})`] as const] : []), ['base', unit] as const]} /></div>
     <TextField type="date" max={today} label={t('f.date')} value={f.date} onChange={set('date')} />
     {incoming ? <><NumField optional label={t('stock.cost')} hint={t('stock.cost_help')} value={f.cost} onChange={set('cost')} />
-      {f.kind === 'purchase' && <><TextField optional label={t('f.supplier')} value={f.supplier} onChange={set('supplier')} />{f.cost && <><Check label={t('flock.paid_now')} value={f.paid} onChange={set('paid')} />{f.paid && <Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} />}</>}</>}
+      {f.kind === 'purchase' && <><SupplierField id={f.supplierId} name={f.supplier} onId={set('supplierId')} onName={set('supplier')} />{f.cost && <><Check label={t('flock.paid_now')} value={f.paid} onChange={set('paid')} />{f.paid ? <Select label={t('f.method')} value={f.method} onChange={set('method')} options={methods} /> : <TextField type="date" optional label={t('po.due')} value={f.due} onChange={set('due')} />}</>}</>}
       <div className="two"><TextField optional label={t('stock.lot')} value={f.lot} onChange={set('lot')} /><TextField type="date" optional label={t('stock.expiry')} value={f.expiry} onChange={set('expiry')} /></div></>
       : <Select optional label={t('f.batch')} value={f.batch} onChange={set('batch')} options={[['', t('f.none')], ...data.batches.filter((b) => b.status === 'active').map((b) => [b.id, b.code] as const)]} />}
     <TextField optional label={t('f.notes')} value={f.notes} onChange={set('notes')} /><FormFoot onCancel={onClose} busy={busy} error={error} />

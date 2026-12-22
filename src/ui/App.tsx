@@ -14,6 +14,7 @@ import { Log } from './screens/Log'
 import { Flock, Flocks } from './screens/Flocks'
 import { Health } from './screens/Health'
 import { Growth } from './screens/Growth'
+import { OrderForm, OrderPage, Purchases, SupplierPage } from './screens/Purchases'
 import { Stock, StockItem } from './screens/Stock'
 import { NewSale, SalePage, Sales } from './screens/Sales'
 import { Finance } from './screens/Finance'
@@ -30,6 +31,7 @@ const NAV: { path: string; label: Key; needs?: Permission; icon: string; tab?: b
   { path: '/health', label: 'nav.health', icon: '' },
   { path: '/growth', label: 'nav.growth', icon: '' },
   { path: '/stock', label: 'nav.stock', needs: 'stock.read', icon: '' },
+  { path: '/purchases', label: 'nav.purchases', needs: 'stock.manage', icon: '' },
   { path: '/finance', label: 'nav.finance', needs: 'finance', icon: '' },
   { path: '/budget', label: 'nav.budget', needs: 'finance', icon: '' },
   { path: '/reports', label: 'nav.reports', icon: '' },
@@ -119,7 +121,7 @@ function Shell({ route }: { route: string }) {
   const { t, data, lang, setLang } = useApp()
   const can = useCan()
   const [, first = '', ...rest] = route.split('/')
-  const here = first === 'flock' ? '/flocks' : first === 'sale' ? '/sales' : `/${first}`
+  const here = first === 'flock' ? '/flocks' : first === 'sale' ? '/sales' : first === 'order' || first === 'supplier' ? '/purchases' : `/${first}`
   const items = NAV.filter((n) => !n.needs || can(n.needs))
   const inTabs = items.some((n) => n.tab && n.path === here)
   const link = (n: (typeof NAV)[number]) => <a key={n.path} href={`#${n.path}`} aria-current={here === n.path ? 'page' : undefined}>{n.tab && <svg className="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={n.icon} /></svg>}{t(n.label)}</a>
@@ -131,7 +133,7 @@ function Shell({ route }: { route: string }) {
   </div>
 }
 
-const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read' }
+const NEEDS: Record<string, Permission> = { '': 'flock.read', flocks: 'flock.read', flock: 'flock.read', log: 'log.write', health: 'flock.read', growth: 'flock.read', stock: 'stock.read', purchases: 'stock.manage', supplier: 'stock.manage', order: 'stock.manage', sales: 'sales', sale: 'sales', finance: 'finance', budget: 'finance', reports: 'flock.read' }
 function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
   const { t } = useApp()
   const can = useCan()
@@ -147,6 +149,9 @@ function Screen({ first, rest: [a, b] }: { first: string; rest: string[] }) {
     case 'stock': return a ? <StockItem id={a} /> : <Stock />
     case 'sales': return <Sales />
     case 'sale': return a === 'new' ? <NewSale batchId={b} /> : <SalePage id={a ?? ''} />
+    case 'purchases': return <Purchases />
+    case 'supplier': return <SupplierPage id={a ?? ''} />
+    case 'order': return a === 'new' || a === 'edit' ? <OrderForm key={`${a}/${b}`} from={b} edit={a === 'edit'} /> : <OrderPage id={a ?? ''} />
     case 'finance': return <Finance />
     case 'budget': return <BudgetScreen tab={a} version={b} />
     case 'reports': return <Reports id={a} batchId={b} />

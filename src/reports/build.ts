@@ -3,16 +3,18 @@ import { addDays, formatDate } from '../domain/dates'
 import { ageInDays, liveBirds, mortality, netBirds, netEggs } from '../domain/flock'
 import { averageUnitCost, daysOfStock, netStock, stockOnHand, valueAt } from '../domain/inventory'
 import { cashFlow, paidAmount, profitAndLoss, saleBalance } from '../domain/finance'
+import { accounts, bills, orderLineTotal, orderProgress, orderState, orderTotal } from '../domain/purchasing'
 import { computeBudget, SCENARIOS } from '../domain/budget'
 import { againstTarget, dailyGain, feedConversion, feedUse, weighings, type Fcr } from '../domain/growth'
 import { restrictionOf, type Use } from '../domain/health'
 import { formatInt, fromMilli, priceOf } from '../domain/units'
-import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type Treatment, type WeightSample } from '../domain/schemas'
+import { GROUPS, SECTIONS, type Batch, type Budget, type BudgetLine, type Buyer, type DailyLog, type EggLog, type Farm, type House, type InventoryItem, type BirdMovement, type StockMovement, type Sale, type SaleItem, type Expense, type GrowthProfile, type HealthEvent, type HealthPlan, type Payment, type PurchaseOrder, type Supplier, type Treatment, type WeightSample } from '../domain/schemas'
 
 export interface FarmData {
   farm: Farm; houses: House[]; batches: Batch[]; logs: DailyLog[]; birds: BirdMovement[]; eggs: EggLog[]
   items: InventoryItem[]; stock: StockMovement[]; buyers: Buyer[]; sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; payments: Payment[]
   treatments: Treatment[]; healthEvents: HealthEvent[]; plans: HealthPlan[]; weights: WeightSample[]; profiles: GrowthProfile[]
+  suppliers: Supplier[]; orders: PurchaseOrder[]
   budgets: Budget[]; budgetLines: BudgetLine[]; pendingChanges: number
 }
 export type Cell = string | number | null
@@ -21,7 +23,7 @@ export interface Column { title: string; type: 'text' | 'int' | 'money' | 'qty' 
 export interface Section { title: string; columns: Column[]; rows: Cell[][]; total?: Cell[]; notes?: string[] }
 /** One structure behind the screen, the PDF and the spreadsheet, so they cannot disagree. */
 export interface Report { id: ReportId; title: string; farm: Farm; from: string | null; to: string | null; sections: Section[]; notes: string[] }
-export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
+export const REPORTS = ['operations', 'register', 'mortality', 'growth', 'feed', 'health', 'eggs', 'stock', 'purchases', 'sales', 'pnl', 'batch_pnl', 'budget'] as const
 export type ReportId = (typeof REPORTS)[number]
 export interface ReportRequest { id: ReportId; from: string; to: string; batchId?: string }
 
@@ -159,6 +161,21 @@ export function buildReport(d: FarmData, req: ReportRequest, t: Translate): Repo
       sections = [{ title: t('rep.stock'), rows, columns: [col('rc.item'), col('f.category'), col('f.unit'), col('rc.received', 'qty'), col('rc.used', 'qty'), col('stock.on_hand', 'qty'), col('rc.days_left', 'int'), col('rc.reorder', 'qty'), col('rc.value', 'money')], notes: [t('stock.days_help')] }]
       break
     }
+    case 'purchases': {
+      const suppliers = byId(d.suppliers)
+      const name = (id: string | null) => (id ? suppliers.get(id)?.name ?? '' : t('sup.unnamed'))
+      const upTo = { suppliers: d.suppliers, expenses: d.expenses.filter((e) => e.expense_date <= to), payments: d.payments.filter((p) => p.payment_date <= to) }
+      const owed = accounts(upTo, to).filter((a) => a.owed > 0).sort((a, b) => b.owed - a.owed).map((a): Cell[] => [name(a.supplierId), a.owed, a.overdue, a.oldestDue])
+      const bought = bills(d.expenses, d.payments, to).filter((b) => inPeriod(b.expense.expense_date) && (b.expense.supplier_id || b.expense.supplier || b.expense.treatment === 'stock')).sort((a, b) => a.expense.expense_date.localeCompare(b.expense.expense_date))
+        .map((b): Cell[] => [b.expense.expense_date, b.expense.supplier, b.expense.description, b.expense.order_id ? d.orders.find((o) => o.id === b.expense.order_id)?.order_no ?? '' : '', b.expense.amount_tzs, b.paid, b.balance, b.expense.due_date, b.expense.id])
+      const orders = d.orders.filter((o) => inPeriod(o.order_date)).sort((a, b) => a.order_date.localeCompare(b.order_date)).flatMap((o) => orderProgress(o, d).map((p): Cell[] => [o.order_date, o.order_no, name(o.supplier_id), d.items.find((i) => i.id === p.line.item_id)?.name ?? d.batches.find((b) => b.id === p.line.batch_id)?.code ?? '', fromMilli(p.line.quantity_milli), p.line.unit, fromMilli(Math.round((p.received * 1000) / p.line.unit_milli)), orderLineTotal(p.line), t(`po.state.${orderState(o, d)}`), o.id]))
+      sections = [
+        { title: `${t('po.owed')} (${to})`, rows: owed, total: [t('f.total'), sumColumn(owed, 1), sumColumn(owed, 2), null], columns: [col('f.supplier'), col('po.owed', 'money'), col('po.overdue', 'money'), col('po.oldest', 'date')] },
+        { title: t('sup.purchases'), rows: bought, total: [t('f.total'), '', '', '', sumColumn(bought, 4), sumColumn(bought, 5), sumColumn(bought, 6), null, ''], columns: [col('f.date', 'date'), col('f.supplier'), col('f.description'), col('po.no'), col('rc.total', 'money'), col('rc.paid', 'money'), col('rc.balance', 'money'), col('po.due', 'date'), col('rc.id')], notes: [t('rep.purchases_note', { date: to })] },
+        { title: t('po.title'), rows: orders, columns: [col('po.date', 'date'), col('po.no'), col('f.supplier'), col('rc.item'), col('f.quantity', 'qty'), col('f.unit'), col('po.arrived', 'qty'), col('po.ordered_value', 'money'), col('f.status'), col('rc.id')], notes: [t('po.total_note')] },
+      ]
+      break
+    }
     case 'sales': {
       const buyers = byId(d.buyers)
       const rows = d.sales.filter((s) => s.status === 'final' && inPeriod(s.sale_date)).sort((a, b) => a.sale_date.localeCompare(b.sale_date)).map((s) => {
@@ -260,6 +277,17 @@ function budgetSections(b: Budget, lines: BudgetLine[], t: Translate, notes: str
 
 export interface ReceiptData { farm: Farm; sale: Sale; lines: SaleItem[]; buyer: Buyer | null; payments: Payment[] }
 /** Customer-facing: contains no batch codes, costs or internal notes. */
+/** What the supplier needs, and nothing else about the farm. */
+export function orderText(o: PurchaseOrder, s: Supplier, d: Pick<FarmData, 'farm' | 'items' | 'batches'>, t: Translate, lang: 'en' | 'sw'): string {
+  const { total, unpriced } = orderTotal(o.lines)
+  const what = (id: string | null, batch: string | null) => { const b = d.batches.find((x) => x.id === batch); return b ? [t('po.chicks'), t(`grp.${b.production_group}`), b.breed].filter(Boolean).join(' ') : d.items.find((i) => i.id === id)?.name ?? '' }
+  return [
+    d.farm.name, d.farm.is_demo ? t('demo.banner') : null, `${t('po.one')} ${o.order_no}${o.status === 'draft' ? ` (${t('po.state.draft')})` : ''}`, formatDate(o.order_date, lang), `${t('f.supplier')}: ${s.name}`, '',
+    ...o.lines.map((l) => `${fromMilli(l.quantity_milli)} ${l.unit}${l.unit_milli === 1000 || !l.item_id ? '' : ` (${fromMilli(l.unit_milli)} ${t(`unit.${d.items.find((i) => i.id === l.item_id)?.base_unit ?? 'kg'}`)})`} ${what(l.item_id, l.batch_id)}${l.unit_price_tzs === null ? '' : ` x ${formatInt(l.unit_price_tzs)} = ${formatInt(orderLineTotal(l)!)}`}`), '',
+    total > 0 ? `${t('po.total')}: TZS ${formatInt(total)}` : null, unpriced > 0 ? t('po.ask_price') : null,
+    o.expected_date ? `${t('po.expected')}: ${formatDate(o.expected_date, lang)}` : null, o.terms ? `${t('po.terms')}: ${o.terms}` : null, o.notes || null,
+  ].filter((x): x is string => x !== null).join('\n')
+}
 export function receiptText(r: ReceiptData, t: Translate, lang: 'en' | 'sw'): string {
   const paid = paidAmount(r.payments)
   return [

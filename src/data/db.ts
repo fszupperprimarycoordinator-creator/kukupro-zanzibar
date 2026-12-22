@@ -53,6 +53,11 @@ export function openDb(name = 'kukupro'): KukuDb {
     await tx.table('flock_batches').toCollection().modify((b) => { b.growth_profile_id ??= null })
     await tx.table('kv').where('key').startsWith('cursor:').delete()
   })
+  db.version(4).stores({ suppliers: 'id, farm_id', purchase_orders: 'id, farm_id' }).upgrade(async (tx) => {
+    await tx.table('expenses').toCollection().modify((e) => { e.supplier_id ??= null; e.order_id ??= null; e.due_date ??= null })
+    await tx.table('inventory_movements').toCollection().modify((m) => { m.order_id ??= null; m.order_line_id ??= null })
+    await tx.table('kv').where('key').startsWith('cursor:').delete()
+  })
   return db
 }
 export let db = openDb()

@@ -21,7 +21,9 @@ Status on 2026-12-22. `[x]` built and tested, `[~]` partly, `[ ]` not started.
 - [x] Health events, vaccination calendar, vet's findings, **medicine withdrawal block on sales**
 - [x] Weighing, growth against a chosen target, and FCR
 - [ ] Egg weight samples
-- [ ] Suppliers, purchase orders, tasks, documents and photos (next)
+- [x] Suppliers, purchase orders, deliveries and supplier balances
+- [ ] Tasks, documents and photos (next)
+- [ ] Deposits paid to a supplier before delivery
 - [ ] Forecast against actual cash
 
 ## Phase 3: 3D farm

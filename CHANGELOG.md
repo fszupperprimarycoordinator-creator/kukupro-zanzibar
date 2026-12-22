@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-22
+Phase 2, purchasing.
+
+### Added
+- Suppliers, with where their details came from
+- Orders for stock or chicks: draft, ordered, part deliveries, close or cancel with a reason, copy, send as text
+- Delivery recorded into stock and cost in one step, with a shared delivery charge and a due date
+- Balance per supplier, one payment over several purchases, correction of a payment
+- Alerts for late orders, overdue supplier payments, and more received than ordered
+- Suppliers, purchases and orders report
+- Server migration `0006`; phones and backups from earlier versions are upgraded automatically
+
 ## 0.3.0 - 2026-12-22
 Phase 2, growth.
 
