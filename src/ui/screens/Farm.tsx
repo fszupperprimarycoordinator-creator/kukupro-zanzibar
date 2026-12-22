@@ -71,11 +71,11 @@ export function Farm() {
   const see = () => document.querySelector('.stage, .site')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
   const step = (list: SiteItem[]) => pick(list[(list.findIndex((i) => i.id === selected) + 1) % list.length]?.id ?? null)
 
-  // The walk stops at each house, and ends after the last one.
+  // The walk stops at each house, and ends after the last one. It waits while the page is hidden, then goes on.
   useEffect(() => {
     if (walk !== 'on') return
-    const id = setTimeout(() => { if (document.hidden) return; const n = houses.findIndex((h) => h.id === selected); if (n === houses.length - 1) { setWalk('off'); pick(null) } else step(houses) }, 5000)
-    return () => clearTimeout(id)
+    const id = setInterval(() => { if (document.hidden) return; const n = houses.findIndex((h) => h.id === selected); if (n === houses.length - 1) { setWalk('off'); pick(null) } else step(houses) }, 5000)
+    return () => clearInterval(id)
   })
   const startWalk = () => { see(); pick(houses[0]!.id); setWalk(calm() ? 'paused' : 'on') }
   const byHand = (id: string) => { setWalk((w) => (w === 'on' ? 'paused' : w)); pick(id) }
